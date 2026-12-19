@@ -1,116 +1,201 @@
 # Kyo Game Translator — Technical Specification V1.0
 
-## 1. Nguyên tắc kiến trúc
+**Trạng thái:** Thiết kế kỹ thuật mục tiêu; chưa phải implementation.  
+**Target:** iOS jailbreak · Blue Archive trước tiên · Theos · `.dylib` + `.deb`.
 
-Hệ thống V1.0 theo mô hình module hóa, phụ thuộc hướng vào interface thay vì implementation cụ thể. Runtime, framework UI và ngôn ngữ chưa được chốt trong repository này; tài liệu không thay thế quyết định công nghệ đã thống nhất.
+## 1. Nền tảng và nguyên tắc
+- Tweak native iOS jailbreak.
+- Ngôn ngữ dự kiến: Objective-C / Objective-C++ với UIKit; Logos chỉ dùng ở điểm tích hợp cần thiết và đã kiểm tra.
+- Build/package bằng Theos.
+- Tách game adapter, translation engine, provider và presentation bằng interface.
+- Không sửa server, tài khoản, gameplay, network protocol hoặc dữ liệu nguồn của game.
+- Compile thành công không đồng nghĩa nghiệm thu runtime.
 
-## 2. Các module dự kiến
-
-| Module | Trách nhiệm | Yêu cầu giao tiếp |
-|---|---|---|
-| CaptureAdapter | Cung cấp văn bản hoặc metadata đầu vào | Chỉ đọc dữ liệu người dùng đã cấp quyền; không triển khai capture hệ thống trong V1.0 |
-| OCRAdapter | Nhận ảnh và trả về văn bản/tọa độ | Interface bất đồng bộ, có timeout và khả năng loại bỏ dữ liệu sau xử lý |
-| TranslationAdapter | Gửi văn bản sang provider dịch | Nhận DTO đầu vào; trả về kết quả, mã lỗi hoặc trạng thái không hỗ trợ |
-| TranslationPipeline | Tiền xử lý, điều phối và hậu xử lý | Không lưu trữ bí mật hoặc dữ liệu lâu dài |
-| Presentation | Hiển thị trạng thái và kết quả | Không truy cập trực tiếp provider hoặc cơ chế capture |
-| Configuration | Đọc cấu hình local/env | Không ghi secret, không log giá trị bí mật |
-| AuditLogger | Ghi sự kiện tối thiểu | Chỉ ghi metadata, không ghi nội dung người dùng |
-
-## 3. Giao tiếp giữa các thành phần
+## 2. Kiến trúc module
 
 ```text
-UI/Manual Input
-    -> TranslationPipeline
-        -> OCRAdapter (optional)
-        -> TranslationAdapter
-        -> AuditLogger
-    -> Presentation
-
-Configuration
-    -> TranslationAdapter
-    -> TranslationPipeline
+KyoGameTranslator/
+├── Core/{TranslationPipeline,LanguageRegistry,ContextManager,
+│         GlossaryManager,CacheManager,ModeRouter,Error}
+├── Providers/{ProviderProtocol,OpenAI,Gemini,DeepL,Custom,Offline}
+├── APIManager/{CredentialVault,ConnectionProfileStore,ModelCatalog,
+│               ConnectionTester,UsageTracker,RoutingPolicy}
+├── Capture/{TextCaptureProtocol,OCRAdapter,ManualInputAdapter}
+├── GameAdapters/BlueArchive/{Adapter,Compatibility}
+├── Presentation/{FloatingPanel,DialoguePresenter,
+│                 OriginalTextController,OverlayCoordinator}
+├── Preferences/{Settings,SettingsController}
+├── Resources/
+├── Tests/
+└── Build/{Makefile,control}
 ```
 
-- Giao tiếp giữa module bằng DTO và interface có định nghĩa rõ.
-- Pipeline không gọi trực tiếp UI hoặc hệ điều hành.
-- Adapter phải có timeout, cancellation và giới hạn kích thước đầu vào.
-- Provider phải có cơ chế retry có giới hạn; không retry với dữ liệu bí mật trong log.
-- Không có module can thiệp game trong source hiện tại.
+Tên lớp/thư mục là contract kiến trúc; có thể đổi khi triển khai nhưng không được làm mất ranh giới trách nhiệm.
 
-## 4. DTO tối thiểu
+## 3. Luồng dữ liệu
 
 ```text
-TranslationRequest {
+Game Adapter / OCR / Manual Input
+              -> TextCapture DTO
+              -> Normalize + Deduplicate
+              -> Cache Lookup
+              -> Context + Glossary
+              -> Mode Router (Quick / AI Context / Hybrid)
+              -> Provider Adapter
+              -> Validate + Postprocess
+              -> Floating Panel / Dialogue Presenter
+```
+
+Capture chỉ đọc text đang hiển thị hoặc nhận ảnh/văn bản được người dùng cung cấp. Pipeline không phụ thuộc UIKit/provider SDK; UI không gọi provider trực tiếp. Không ghi text game/bản dịch ra ổ đĩa mặc định.
+
+## 4. DTO / contract
+
+```text
+KGTTextCapture {
+  text: string;
+  source: "ui_readonly" | "ocr" | "manual";
+  gameID: string | null;
+  gameVersion: string | null;
+  screenRegion: Rect | null;
+  captureID: string;
+}
+
+KGTTranslationRequest {
+  requestID: string;
   sourceText: string;
   sourceLanguage: string | null;
   targetLanguage: string;
-  requestId: string;
+  mode: "quick" | "ai_context" | "hybrid";
+  context: ContextPayload | null;
+  glossaryVersion: string | null;
+  profileID: string | null;
 }
 
-TranslationResult {
+KGTTranslationResult {
+  requestID: string;
   translatedText: string;
-  provider: string;
-  requestId: string;
+  providerID: string;
+  modelID: string | null;
   status: "success" | "error";
-}
-
-AuditEvent {
-  requestId: string;
-  eventType: string;
-  timestamp: string;
-  durationMs: number | null;
+  cacheHit: boolean;
   errorCode: string | null;
 }
+
+KGTConnectionProfile {
+  profileID: string;
+  providerID: string;
+  credentialID: string;
+  modelID: string;
+  role: "quick" | "ai_context";
+  enabled: boolean;
+}
+
+KGTGameCompatibility {
+  gameID: string;
+  gameVersion: string;
+  captureMode: string;
+  floatingPanelSupported: boolean;
+  dialogueReplacementSupported: boolean;
+  testStatus: "untested" | "passed" | "failed" | "disabled";
+}
 ```
 
-DTO thực tế phải được triển khai theo ngôn ngữ được chốt; tên field trên chỉ mô tả contract, không phải quyết định schema cuối cùng.
+Đây là contract mô tả; schema cuối cùng sẽ được chốt trong source/tests. DTO không chứa API key/header. Credential chỉ được mở tại provider adapter khi cần request.
 
-## 5. Cấu hình
+## 5. Provider, credential và routing
+Provider adapter mục tiêu: OpenAI API, Gemini, DeepL, Custom HTTPS API và Offline engine.
 
-Cấu hình không bí mật có thể lưu local. Bí mật đọc bằng environment hoặc secret store. Xem `.env.example` để biết tên biến mẫu.
+Mỗi adapter cần liệt kê/kiểm tra capability/model khi API hỗ trợ, test kết nối, nhận request chuẩn hóa, trả error chuẩn, hỗ trợ timeout/cancellation, giới hạn payload và không log secret/prompt/text.
 
-```text
-KYO_TRANSLATION_PROVIDER=
-KYO_TRANSLATION_API_KEY=
-KYO_TRANSLATION_ENDPOINT=
-KYO_TRANSLATION_TIMEOUT_MS=
-```
+Credential Vault:
+- Lưu credential bằng iOS Keychain.
+- Profile tham chiếu credential ID, không sao chép secret.
+- Hỗ trợ nhiều credential/provider; che key trong UI.
+- Cảnh báo profile phụ thuộc khi xóa/sửa credential.
+- Không tuyên bố an toàn tuyệt đối trên thiết bị jailbreak.
 
-Repository không có giá trị thật cho các biến này. Endpoint và timeout là giá trị cấu hình; API key không được commit.
+Connection Profile:
+- Một profile = một provider + một credential + một model + vai trò.
+- Một credential có thể được nhiều profile tham chiếu.
+- Quick và AI Context có thể dùng profile khác nhau.
+- Hybrid trả Quick trước, sau đó refine qua AI Context khi được bật.
+- Fallback chỉ dùng profile được người dùng cho phép rõ ràng.
+- Không xoay vòng API key để né quota/rate limit.
+- Phân biệt auth, quota, rate limit, network, model và capability errors.
+- Không báo chi phí chính xác nếu provider không cung cấp dữ liệu đáng tin.
 
-## 6. Xử lý lỗi
+## 6. Translation pipeline
+1. Capture text qua adapter chỉ đọc hoặc OCR/manual.
+2. Normalize ký tự/khoảng trắng/metadata.
+3. Deduplicate theo fingerprint nội dung và context.
+4. Cache key gồm text, cặp ngôn ngữ, profile/model và phiên bản glossary/context liên quan.
+5. Context manager giữ tên riêng, thuật ngữ, xưng hô, giọng nhân vật; chỉ gửi lượng ngữ cảnh cần thiết.
+6. Router chọn Quick, AI Context hoặc Hybrid.
+7. Provider gọi bất đồng bộ, có timeout/cancel.
+8. Validate kết quả rỗng, độ dài, ngôn ngữ và lỗi.
+9. Presentation cập nhật main thread.
+10. Cleanup buffer/text/image tạm.
 
-- `INVALID_INPUT`: đầu vào trống hoặc vượt giới hạn.
-- `PROVIDER_UNAVAILABLE`: provider không phản hồi hoặc timeout.
-- `AUTHENTICATION_FAILED`: xác thực provider thất bại; không in secret.
-- `RATE_LIMITED`: provider giới hạn request.
-- `CAPTURE_NOT_AVAILABLE`: capture chưa được triển khai hoặc chưa được cấp quyền.
-- `GAME_INTERVENTION_NOT_ALLOWED`: can thiệp game bị khóa trong V1.0.
+Cache/history mặc định tối thiểu, có thể tắt/xóa. Không dùng nội dung game cho analytics.
 
-## 7. Kiểm thử
+## 7. OCR và Offline
+- OCR nhận image buffer/vùng crop được cấp quyền; trả text, bounding boxes và confidence.
+- Confidence thấp phải được đánh dấu hoặc cho phép chỉnh sửa.
+- Ảnh tạm phải được giải phóng; không lưu screenshot mặc định.
+- Offline provider phải có model/engine chạy cục bộ thật, công bố dung lượng, cặp ngôn ngữ và yêu cầu RAM.
+- OCR, cache hoặc mock response không phải offline translation.
+- Khi thiếu model/cặp ngôn ngữ, trả `OFFLINE_MODEL_UNAVAILABLE`; không âm thầm gửi dữ liệu lên mạng.
 
-- Unit test cho pipeline, validator và adapter contract.
-- Mock provider cho luồng thành công/lỗi/timeout.
-- Test bảo mật đảm bảo secret không xuất hiện trong config log hoặc artifact.
-- Test dữ liệu quá dài và nội dung không hợp lệ.
-- Compatibility test riêng cho từng tựa game trước khi mở capture hoặc overlay.
-- Không viết test có thể kích hoạt game hoặc process injection trong vòng đời V1.0.
+## 8. Blue Archive adapter
+Blue Archive là target đầu tiên. Không giả định cấu trúc UI/tên class trước khi có kiểm chứng.
 
-## 8. Build và release gates
+Adapter phải xác định đúng game/version, quan sát text đang hiển thị hoặc OCR fallback, chỉ bật replacement ở view/label đã test, không sửa gameplay/save/account/server/network. Khi UI không nhận diện được hoặc compatibility check fail, tắt replacement và chuyển sang floating panel. Không bypass anti-cheat/integrity/security. Nếu không thể tích hợp an toàn, chỉ dùng OCR/manual workflow bên ngoài tiến trình game.
 
-Một release không được phát hành nếu:
+## 9. Presentation/UI
+- UIKit, theme Premium Glass, navy dark, blur/material và độ tương phản đủ đọc.
+- Năm khu vực: Dashboard, Translate, Appearance, Engine/API Manager, Settings.
+- Floating panel: drag, collapse, resize, pin, history, retranslate, mode switch, original text, hide/show.
+- Dialogue presenter giữ nguyên text nguồn để khôi phục; xử lý bản dịch dài mà không phá layout.
+- UI update trên main thread; network/OCR/model ở background.
+- Có trạng thái loading, offline, provider error, unsupported language, capture unavailable và compatibility disabled.
+- Panel tránh che vùng thao tác quan trọng.
 
-1. Có secret thật trong source hoặc artifact.
-2. Có module can thiệp game khi chưa có approval tương thích.
-3. Có telemetry hoặc gửi dữ liệu ra ngoài chưa được công bố.
-4. Không có test bảo mật cơ bản.
-5. Tài liệu và implementation không nhất quán.
+## 10. Build/package
+- Theos project tạo dynamic library và Debian package.
+- Tách compile settings, game filter/integration target và preference UI.
+- Không có key thật trong source, plist, binary, resource, CI log hoặc artifact.
+- Package metadata khai báo dependencies cần thiết và thông tin cài/gỡ.
+- CI fail khi phát hiện secret, test fail hoặc package lỗi.
+- Chỉ công bố kiến trúc/iOS/jailbreak support sau build và runtime test; không suy ra tương thích từ compile success.
 
-## 9. Phần chưa hoàn thành
+## 11. Error taxonomy
 
-- Chốt ngôn ngữ và framework runtime.
-- Định nghĩa schema provider cụ thể.
-- Dựng implementation module.
-- Thiết lập OCR và capture.
-- Thực hiện compatibility matrix cho từng game.
-- Triển khai giao diện.
+| Code | Ý nghĩa |
+|---|---|
+| INVALID_INPUT | Text rỗng/vượt giới hạn |
+| OCR_LOW_CONFIDENCE | OCR không đủ tin cậy |
+| CAPTURE_NOT_AVAILABLE | Capture không khả dụng |
+| GAME_NOT_SUPPORTED | Chưa có adapter |
+| GAME_VERSION_UNTESTED | Version chưa kiểm thử |
+| REPLACEMENT_UNSUPPORTED | Không thể thay text an toàn |
+| PROVIDER_UNAVAILABLE | Provider không phản hồi |
+| AUTHENTICATION_FAILED | Credential không hợp lệ |
+| RATE_LIMITED | Provider giới hạn request |
+| QUOTA_EXCEEDED | Quota hết |
+| MODEL_UNSUPPORTED | Model/capability không hỗ trợ |
+| LANGUAGE_UNSUPPORTED | Cặp ngôn ngữ không hỗ trợ |
+| OFFLINE_MODEL_UNAVAILABLE | Thiếu model offline |
+| REQUEST_TIMEOUT | Quá thời gian |
+| CANCELLED | Người dùng hủy |
+
+Lỗi không được làm treo gameplay/UI chính; fallback tuân theo policy người dùng đã chọn.
+
+## 12. Testing và release gates
+Unit/integration tests: normalize, dedup, cache invalidation, glossary/context, provider success/error/timeout/rate-limit, secret redaction, routing/fallback, OCR confidence, offline unavailable, panel interaction, original text restore và cancellation.
+
+Mỗi compatibility record cần thiết bị, iOS version, jailbreak/bootstrap, game version, adapter version, capture method, mode test, kết quả, lỗi đã biết và ngày kiểm tra.
+
+Không phát hành nếu có secret trong artifact; có hành vi thay đổi gameplay/account/server hoặc né bảo vệ; replacement bật cho version chưa test; timeout/fallback có thể treo gameplay; test bảo mật quan trọng fail; hoặc README/spec không khớp implementation.
+
+## 13. Implementation status
+Repository hiện là specification-first scaffold. Tài liệu và thư mục khung đã có; runtime, tweak entry point, UI, OCR, provider adapters, credential vault, Blue Archive adapter, Theos Makefile/control, tests và package chưa triển khai. Chỉ cập nhật trạng thái hoàn thành theo commit/test thực tế.
