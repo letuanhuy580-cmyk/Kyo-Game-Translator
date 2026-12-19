@@ -1,0 +1,34 @@
+# Environment and secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.pfx
+*.p12
+
+# Runtime data
+*.log
+logs/
+cache/
+coverage/
+
+# User/game captures and dumps
+captures/
+screenshots/
+*.dmp
+*.mem
+
+# OS and editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Build outputs
+bin/
+dist/
+build/
+node_modules/
+__pycache__/
+*.pyc
