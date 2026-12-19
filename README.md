@@ -1,20 +1,20 @@
 # Kyo Game Translator
 
-**Phiên bản:** V1.0  
-**Trạng thái:** Khởi tạo tài liệu và cấu trúc dự án; chưa triển khai mã can thiệp game.
+**Thiết kế:** V1.0 · **Triển khai:** Specification-first scaffold, chưa có tweak runtime/package.  
+**Nền tảng:** iOS jailbreak · **Game đầu tiên:** Blue Archive  
+**Đầu ra mục tiêu:** `.dylib` và `.deb`
 
-Kyo Game Translator là dự án xây dựng công cụ hỗ trợ dịch nội dung game theo hướng ưu tiên quyền riêng tư, kiểm soát dữ liệu và khả năng kiểm tra tương thích.
+Kyo Game Translator là tweak dịch văn bản hiển thị trong game. Thiết kế gồm Floating Translation Panel, Dialogue Replacement khi tương thích, Quick / AI Context / Hybrid, OCR fallback và quản lý nhiều provider/API credentials.
 
-## Mục tiêu
+## Quyết định V1.0
+- Premium Glass UI: navy tối, kính mờ.
+- Hai cách hiển thị: panel nổi và thay text ở presentation layer khi đã kiểm thử.
+- Provider mục tiêu: OpenAI API, Gemini, DeepL, Custom API, Offline engine.
+- BYOK, nhiều credential và connection profile; fallback phải được người dùng cho phép.
+- Ngôn ngữ theo capability thực tế của provider/model/engine.
+- Free quota phụ thuộc chính sách provider; offline translation cần model cục bộ thật.
 
-- Cung cấp luồng dịch nội dung game bằng OCR hoặc đầu vào văn bản do người dùng lựa chọn.
-- Hỗ trợ hiển thị bản dịch theo cách không làm thay đổi trải nghiệm game.
-- Giữ API key và dữ liệu nhạy cảm ngoài phạm vi repository.
-- Thiết kế module hóa để có thể thay thế OCR, dịch thuật và giao diện mà không cần viết lại toàn bộ hệ thống.
-- Dừng mọi triển khai can thiệp game cho đến khi có đặc tả tương thích và kiểm tra theo từng tựa game.
-
-## Kiến trúc V1.0
-
+## Cấu trúc repository
 ```text
 Kyo-Game-Translator/
 ├── README.md
@@ -23,47 +23,19 @@ Kyo-Game-Translator/
 ├── SECURITY.md
 ├── .env.example
 ├── .gitignore
-├── src/             # Mã ứng dụng; chưa triển khai can thiệp game
-├── config/          # Cấu hình mẫu, không chứa bí mật
-├── assets/          # Tài nguyên tĩnh
-└── tests/           # Kiểm thử đơn vị, tích hợp và tương thích
+├── src/
+├── config/
+├── assets/
+└── tests/
 ```
 
-Luồng xử lý dự kiến: `Capture/Người dùng nhập văn bản -> tiền xử lý -> OCR (nếu cần) -> dịch thuật -> lọc/kiểm tra -> hiển thị`. Giao diện, OCR và dịch thuật giao tiếp qua các interface nội bộ; không truy cập trực tiếp vào lệnh can thiệp game trong V1.0.
+Cấu trúc source mục tiêu được mô tả trong `TECHNICAL_SPEC.md`.
 
-## Tính năng
-
-### Trạng thái ưu tiên V1.0
-
-- Nhập văn bản thủ công.
-- Cấu hình nhà cung cấp dịch thuật bằng biến môi trường.
-- Hiển thị bản dịch trong giao diện ứng dụng.
-- Ghi nhật ký tối thiểu, loại bỏ dữ liệu nhạy cảm.
-- Quản lý cấu hình và tôn trọng quyền riêng tư người dùng.
-- Kiểm tra bảo mật trước khi phát hành.
-
-### Chưa triển khai
-
-- Mã can thiệp vào tiến trình game.
-- OCR và chụp màn hình thực tế.
-- Bổ sung overlay vào game.
-- Tự động phát hiện cửa sổ, tiến trình hoặc vùng dịch.
-- Cơ chế gọi API dịch thật.
-
-Các mục trên cần đặc tả chi tiết, cơ chế opt-in và kiểm tra tương thích với từng game trước khi triển khai.
+## Giới hạn tích hợp game
+Chỉ xử lý text hiển thị phục vụ dịch. Không thay đổi gameplay, dữ liệu account/server, file game hoặc network protocol; không né anti-cheat/cơ chế bảo vệ. Replacement chỉ bật trên game-version đã test; nếu không tương thích thì dùng panel, OCR hoặc nhập thủ công.
 
 ## Bảo mật
+Không commit API key, token, cookie hoặc secret. Credential dự kiến lưu trong iOS Keychain; thiết bị jailbreak không được xem là môi trường bảo vệ tuyệt đối. Xem `SECURITY.md`.
 
-Không lưu API key, token, cookie hoặc dữ liệu cá nhân trong repository. Xem `SECURITY.md` để biết quy tắc xử lý bí mật và dữ liệu người dùng.
-
-## Kế hoạch phát triển
-
-1. Hoàn thiện đặc tả và ký kết các quyết định V1.0.
-2. Xác định nền tảng runtime, ngôn ngữ và framework được chọn.
-3. Dựng khung cấu trúc module và cấu hình mẫu.
-4. Triển khai nhập văn bản và pipeline dịch giả lập.
-5. Kiểm thử OCR độc lập với dữ liệu do người dùng cung cấp.
-6. Thực hiện đánh giá tương thích trước mọi tích hợp can thiệp game.
-7. Thêm hiển thị overlay chỉ sau khi đã được phê duyệt cho từng game/phiên bản.
-
-Mọi thay đổi có thể ảnh hưởng phạm vi, dữ liệu hoặc can thiệp game phải được cập nhật vào tài liệu và đánh giá trước khi lập trình.
+## Trạng thái hiện tại
+Repository mới có tài liệu và thư mục khung. Chưa có runtime, Theos Makefile/control, UI, OCR thật, dịch API thật, offline model, Blue Archive adapter, test suite hoặc artifact `.dylib`/`.deb`. Không xem dự án là build-ready cho đến khi các phần trên được triển khai và kiểm thử.
