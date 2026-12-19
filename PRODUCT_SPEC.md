@@ -104,7 +104,7 @@ Fallback chỉ sang profile dự phòng người dùng cho phép rõ ràng. Khô
 - Offline cần model thực, dung lượng, ngôn ngữ hỗ trợ và kiểm tra bộ nhớ/hiệu năng thiết bị.
 - Chọn offline thì không gửi văn bản lên mạng.
 - Thiếu model/cặp ngôn ngữ phải báo rõ, không tự chuyển sang API.
-- OpenAI API có tính phí riêng, không nằm trong gói ChatGPT.
+- ChatGPT và OpenAI API là hai hệ thống sử dụng riêng; tuy nhiên một số gói Pro đủ điều kiện hiện có thể nhận API credits sau khi chủ tài khoản chủ động liên kết subscription với API organization. Không mặc định credit này đã được kích hoạt hoặc luôn còn; phải kiểm tra điều kiện, số dư và ngày hết hạn trong API Platform.
 
 ## 7. Quyền riêng tư và bảo mật
 - Không hardcode key/token/secret trong source, dylib, deb, log hoặc artifact.
