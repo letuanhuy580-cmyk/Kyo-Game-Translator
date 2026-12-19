@@ -44,7 +44,7 @@ Tạo công cụ hỗ trợ dịch nội dung game theo cách an toàn, có ki�
 | FR-07 | Hệ thống phải không gửi dữ liệu ra ngoài khi người dùng chưa cấu hình provider dịch hoặc chưa đồng ý. |
 | FR-08 | Nhật ký phải loại bỏ bí mật, API key, cookie và dữ liệu cá nhân. |
 | FR-09 | Mọi tính năng can thiệp game phải mặc định tắt và yêu cầu opt-in riêng. |
-| FR-10 | Mỗi game được hỗ trợ must-have một record tương thích với phiên bản và kiểm tra đã thực hiện. |
+| FR-10 | Mỗi game được hỗ trợ phải có hồ sơ tương thích theo từng phiên bản và kết quả kiểm tra đã thực hiện. |
 
 ## 5. Yêu cầu phi chức năng
 
