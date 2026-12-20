@@ -4,6 +4,7 @@
 #import "../APIManager/KGTConnectionProfile.h"
 #import "../APIManager/KGTConnectionProfileStore.h"
 #import "../APIManager/KGTCredentialVault.h"
+#import "../Providers/KGTHTTPTranslationProvider.h"
 
 static NSString * const KGTProviderOpenAI = @"openai";
 static NSString * const KGTProviderGemini = @"gemini";
@@ -374,6 +375,11 @@ static NSString * const KGTProviderOffline = @"offline";
     UIAlertController *actions = [UIAlertController alertControllerWithTitle:account.displayName
                                                                       message:[NSString stringWithFormat:@"%@ · %@\nAPI key: stored securely (hidden)", account.providerIdentifier, account.modelIdentifier]
                                                                preferredStyle:UIAlertControllerStyleActionSheet];
+    [actions addAction:[UIAlertAction actionWithTitle:@"Test connection"
+                                                style:UIAlertActionStyleDefault
+                                              handler:^(__unused UIAlertAction *action) {
+        [self confirmConnectionTestForAccount:account];
+    }]];
     [actions addAction:[UIAlertAction actionWithTitle:@"Edit connection"
                                                 style:UIAlertActionStyleDefault
                                               handler:^(__unused UIAlertAction *action) {
@@ -398,6 +404,65 @@ static NSString * const KGTProviderOffline = @"offline";
     actions.popoverPresentationController.sourceView = self.view;
     actions.popoverPresentationController.sourceRect = CGRectMake(CGRectGetMidX(self.view.bounds), CGRectGetMidY(self.view.bounds), 1.0, 1.0);
     [self presentViewController:actions animated:YES completion:nil];
+}
+
+- (void)confirmConnectionTestForAccount:(KGTProviderAccount *)account {
+    UIAlertController *confirmation = [UIAlertController
+        alertControllerWithTitle:@"Test provider connection?"
+        message:@"This sends the short test phrase “Hello” to the selected provider and asks for Vietnamese. It does not send game text or reveal the API key, but it may use API quota or incur a small charge."
+        preferredStyle:UIAlertControllerStyleAlert];
+
+    __weak typeof(self) weakSelf = self;
+    [confirmation addAction:[UIAlertAction actionWithTitle:@"Send test request"
+                                                     style:UIAlertActionStyleDefault
+                                                   handler:^(__unused UIAlertAction *action) {
+        __strong typeof(weakSelf) self = weakSelf;
+        if (!self) {
+            return;
+        }
+
+        UIAlertController *progress = [UIAlertController
+            alertControllerWithTitle:@"Testing connection"
+            message:@"Sending a short request to the provider…"
+            preferredStyle:UIAlertControllerStyleAlert];
+
+        [self presentViewController:progress animated:YES completion:^{
+            KGTHTTPTranslationProvider *provider = [[KGTHTTPTranslationProvider alloc]
+                initWithAccount:account
+                credentialVault:self.credentialVault];
+
+            [provider translateText:@"Hello"
+                    sourceLanguage:@"en"
+                    targetLanguage:@"vi"
+                              mode:KGTTranslationModeQuick
+                        completion:^(NSString * _Nullable translatedText, NSError * _Nullable error) {
+                dispatch_async(dispatch_get_main_queue(), ^{
+                    __strong typeof(weakSelf) strongSelf = weakSelf;
+                    if (!strongSelf) {
+                        return;
+                    }
+
+                    void (^showResult)(void) = ^{
+                        if (error) {
+                            [strongSelf showMessage:@"Connection test failed"
+                                           message:error.localizedDescription ?: @"The provider request could not be completed."];
+                        } else {
+                            [strongSelf showMessage:@"Connection successful"
+                                           message:[NSString stringWithFormat:@"The provider returned: %@", translatedText ?: @"(empty response)"]];
+                        }
+                    };
+
+                    if (progress.presentingViewController) {
+                        [progress dismissViewControllerAnimated:YES completion:showResult];
+                    } else {
+                        showResult();
+                    }
+                });
+            }];
+        }];
+    }]];
+    [confirmation addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+    [self presentViewController:confirmation animated:YES completion:nil];
 }
 
 - (void)confirmDeleteAccount:(KGTProviderAccount *)account {
