@@ -1,4 +1,4 @@
-THEOS_PACKAGE_FORMAT = ipa
+PACKAGE_FORMAT = ipa
 TARGET = iphone:clang:16.5:14.0
 ARCHS = arm64
 
