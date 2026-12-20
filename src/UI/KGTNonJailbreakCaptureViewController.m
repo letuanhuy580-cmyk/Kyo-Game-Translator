@@ -1,4 +1,5 @@
 #import "KGTNonJailbreakCaptureViewController.h"
+#import <objc/runtime.h>
 #import <ReplayKit/ReplayKit.h>
 #import <AVKit/AVKit.h>
 #import <AVFoundation/AVFoundation.h>
@@ -298,7 +299,7 @@ static void KGTBroadcastOCRDidUpdate(CFNotificationCenterRef center,
             self.lastTranslation = translatedText;
             self.translationLabel.text = translatedText;
             [self.pipController updateTranslationText:translatedText];
-            if (self.autoReadSwitch.isOn) {
+            if (isFinal && self.autoReadSwitch.isOn) {
                 AVSpeechUtterance *utterance = [[AVSpeechUtterance alloc] initWithString:translatedText];
                 utterance.voice = [AVSpeechSynthesisVoice voiceWithLanguage:@"vi-VN"];
                 utterance.rate = AVSpeechUtteranceDefaultSpeechRate;
