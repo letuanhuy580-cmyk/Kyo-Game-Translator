@@ -211,6 +211,11 @@ class OverlayContractTests(unittest.TestCase):
     def test_overlay_does_not_steal_key_window(self):
         self.assertNotIn("makeKeyAndVisible", self.coordinator)
 
+    def test_overlay_passes_touches_through_outside_controls(self):
+        self.assertIn("KGTPassthroughView", self.coordinator)
+        self.assertIn("return hitView == self ? nil : hitView", self.coordinator)
+
+
     def test_overlay_connects_caller_image_to_ocr_translation_and_panel(self):
         header = source("src/Presentation/KGTOverlayCoordinator.h")
         self.assertIn("translateImage:(UIImage *)image", header)
