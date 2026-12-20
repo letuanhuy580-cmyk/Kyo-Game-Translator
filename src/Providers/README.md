@@ -29,6 +29,8 @@ Response:
 }
 ```
 
-The adapter does not support model discovery, provider usage/billing APIs, arbitrary custom authentication schemes or endpoint query parameters. Model identifiers and language support must be checked with the provider. Custom endpoints must use HTTPS and must not embed credentials in the URL.
+For Hybrid refinement, the custom adapter also sends an optional `quick_translation` field containing the Quick draft. The endpoint should use the original `text` as the source of truth and the draft as contextual guidance.
+
+The adapter does not support model discovery, provider usage/billing APIs, arbitrary custom authentication schemes or endpoint query parameters. Model identifiers and language support must be checked with the provider. Custom endpoints must use HTTPS and must not embed credentials in the URL. DeepL currently supports ordinary translation in this adapter but does not support the contextual refinement step; Hybrid keeps the Quick result and reports that refinement is unavailable.
 
 Offline translation is not implemented; the UI must not describe OCR or cached responses as an offline model.
