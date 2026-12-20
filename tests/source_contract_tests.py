@@ -265,6 +265,43 @@ class ImageImportUITests(unittest.TestCase):
                 self.assertIn(path, self.makefile)
 
 
+class DemoHostTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.makefile = source("DemoHost/Makefile")
+        cls.home = source("DemoHost/KGTDemoHostHomeViewController.m")
+        cls.delegate = source("DemoHost/KGTDemoHostAppDelegate.m")
+        cls.info = source("DemoHost/Resources/Info.plist")
+        cls.workflow = source(".github/workflows/build.yml")
+
+    def test_demo_host_is_a_separate_ipa_application(self):
+        self.assertIn("THEOS_PACKAGE_FORMAT = ipa", self.makefile)
+        self.assertIn("APPLICATION_NAME = KGTDemoHost", self.makefile)
+        self.assertIn("<string>com.kyo.gametranslator.demo</string>", self.info)
+        self.assertIn("<string>14.0</string>", self.info)
+
+    def test_demo_host_exposes_manual_translation_api_manager_and_overlay_preview(self):
+        for expected in ("openTranslationStudio", "openAPIManager", "toggleOverlayPreview"):
+            with self.subTest(expected=expected):
+                self.assertIn(expected, self.home)
+        self.assertIn("KGTTranslateViewController", self.home)
+        self.assertIn("KGTAPIManagerViewController", self.home)
+        self.assertIn("KGTOverlayCoordinator", self.home)
+
+    def test_demo_host_stays_outside_the_game_process(self):
+        for source_text in (self.home, self.delegate):
+            for forbidden in ("%hook", "MSHookFunction", "MSHookMessageEx",
+                              "task_for_pid", "mach_vm_read", "dlopen("):
+                with self.subTest(forbidden=forbidden):
+                    self.assertNotIn(forbidden, source_text)
+        self.assertIn("does not inject into Blue Archive", self.home)
+
+    def test_demo_host_build_is_packaged_and_structure_verified_in_ci(self):
+        self.assertIn("make -C DemoHost clean package FINALPACKAGE=1", self.workflow)
+        self.assertIn("Payload/KGTDemoHost.app", self.workflow)
+        self.assertIn("artifacts/**/*.ipa", self.workflow)
+
+
 class ConsentAndCITests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
