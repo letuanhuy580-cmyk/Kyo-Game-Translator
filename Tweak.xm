@@ -1,18 +1,12 @@
-#import <Foundation/Foundation.h>
+#import <UIKit/UIKit.h>
 
-// Deliberately inert until the exact Blue Archive bundle identifier and
-// per-version compatibility have been verified on a test device.
-static NSString * const KGTUnconfiguredBundleIdentifier = @"com.example.bluearchive";
+extern void KGTStartLiveGameTranslator(void);
 
+// Entry point only boots the read-only visual translator. It does not hook
+// gameplay methods, inspect process memory, alter game data, or bypass protections.
 __attribute__((constructor))
 static void KGTInitialize(void) {
     @autoreleasepool {
-        NSString *bundleIdentifier = [NSBundle mainBundle].bundleIdentifier;
-        if (![bundleIdentifier isEqualToString:KGTUnconfiguredBundleIdentifier]) {
-            return;
-        }
-
-        // No hooks, process inspection, memory access, or game modifications
-        // are performed by this scaffold.
+        KGTStartLiveGameTranslator();
     }
 }
