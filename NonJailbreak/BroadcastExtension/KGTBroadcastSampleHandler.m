@@ -4,13 +4,13 @@
 #import <CoreMedia/CoreMedia.h>
 #import <CoreVideo/CoreVideo.h>
 #import <QuartzCore/QuartzCore.h>
+#import <math.h>
 
 static const NSTimeInterval KGTMinimumOCRInterval = 1.0;
 
 @interface KGTBroadcastSampleHandler ()
 @property (nonatomic) NSTimeInterval lastOCRTime;
 @property (nonatomic, copy) NSString *lastRecognizedText;
-@property (nonatomic, strong) VNRecognizeTextRequest *recognitionRequest;
 @property (nonatomic, strong) dispatch_queue_t recognitionQueue;
 @end
 
@@ -77,6 +77,8 @@ static const NSTimeInterval KGTMinimumOCRInterval = 1.0;
         return;
     }
 
+    size_t frameWidth = CVPixelBufferGetWidth(pixelBuffer);
+    size_t frameHeight = CVPixelBufferGetHeight(pixelBuffer);
     CVPixelBufferRetain(pixelBuffer);
     dispatch_async(self.recognitionQueue, ^{
         @autoreleasepool {
@@ -97,7 +99,7 @@ static const NSTimeInterval KGTMinimumOCRInterval = 1.0;
                 CGFloat width = [regionValue[@"width"] doubleValue];
                 CGFloat height = [regionValue[@"height"] doubleValue];
                 CGRect candidate = CGRectMake(x, y, width, height);
-                if (CGRectIsValid(candidate) && !CGRectIsEmpty(candidate) &&
+                if (isfinite(x) && isfinite(y) && isfinite(width) && isfinite(height) && !CGRectIsEmpty(candidate) &&
                     candidate.origin.x >= 0.0 && candidate.origin.y >= 0.0 &&
                     CGRectGetMaxX(candidate) <= 1.0 && CGRectGetMaxY(candidate) <= 1.0) {
                     region = candidate;
@@ -153,8 +155,8 @@ static const NSTimeInterval KGTMinimumOCRInterval = 1.0;
             [self writePayload:@{@"state": @"reading",
                                  @"sourceText": recognizedText,
                                  @"timestamp": @([[NSDate date] timeIntervalSince1970]),
-                                 @"width": @(CVPixelBufferGetWidth(pixelBuffer)),
-                                 @"height": @(CVPixelBufferGetHeight(pixelBuffer))}];
+                                 @"width": @(frameWidth),
+                                 @"height": @(frameHeight)}];
         }
     });
 }
