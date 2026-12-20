@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-ROOT="$(cd "$(dirname "\${BASH_SOURCE[0]}")/.." && pwd)"
-OUT_DIR="\${1:-$ROOT/nonjb-artifacts}"
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+OUT_DIR="${1:-$ROOT/nonjb-artifacts}"
 mkdir -p "$OUT_DIR"
 
-if [[ -z "\${THEOS:-}" || ! -d "$THEOS" ]]; then
+if [[ -z "${THEOS:-}" || ! -d "$THEOS" ]]; then
   echo "THEOS must point to a prepared Theos checkout." >&2
   exit 2
 fi
