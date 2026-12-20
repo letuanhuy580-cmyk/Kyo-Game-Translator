@@ -1,4 +1,5 @@
 #import "KGTImageTranslationCoordinator.h"
+#import <math.h>
 #import "KGTVisionOCRAdapter.h"
 #import "KGTRecognizedText.h"
 #import "../Core/KGTTranslationService.h"
