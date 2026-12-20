@@ -128,7 +128,10 @@ static const size_t KGTPiPFrameHeight = 360;
     if (!self.displayLayer || !self.imageContext) return;
 
     CGSize canvasSize = CGSizeMake(KGTPiPFrameWidth, KGTPiPFrameHeight);
-    UIGraphicsImageRenderer *renderer = [[UIGraphicsImageRenderer alloc] initWithSize:canvasSize];
+    UIGraphicsImageRendererFormat *rendererFormat = [[UIGraphicsImageRendererFormat alloc] init];
+    rendererFormat.scale = 1.0;
+    rendererFormat.opaque = YES;
+    UIGraphicsImageRenderer *renderer = [[UIGraphicsImageRenderer alloc] initWithSize:canvasSize format:rendererFormat];
     UIImage *image = [renderer imageWithActions:^(UIGraphicsImageRendererContext *context) {
         CGContextRef cg = context.CGContext;
         CGRect bounds = CGRectMake(0, 0, canvasSize.width, canvasSize.height);
@@ -195,10 +198,12 @@ static const size_t KGTPiPFrameHeight = 360;
     if (pixelResult != kCVReturnSuccess || !pixelBuffer) return;
 
     CIImage *ciImage = [CIImage imageWithCGImage:image.CGImage];
+    CGColorSpaceRef colorSpace = CGColorSpaceCreateDeviceRGB();
     [self.imageContext render:ciImage
               toCVPixelBuffer:pixelBuffer
                        bounds:CGRectMake(0, 0, KGTPiPFrameWidth, KGTPiPFrameHeight)
-                   colorSpace:CGColorSpaceCreateDeviceRGB()];
+                   colorSpace:colorSpace];
+    if (colorSpace) CGColorSpaceRelease(colorSpace);
 
     CMVideoFormatDescriptionRef formatDescription = NULL;
     OSStatus formatStatus = CMVideoFormatDescriptionCreateForImageBuffer(
