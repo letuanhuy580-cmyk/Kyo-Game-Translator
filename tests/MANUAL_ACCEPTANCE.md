@@ -1,0 +1,41 @@
+# Manual acceptance checklist — V1 scaffold
+
+This checklist is for a test device/build only. It does not claim the app/game integration has passed.
+
+## API Manager
+
+- [ ] Add one OpenAI credential with a model identifier supplied by the account owner.
+- [ ] Add one Gemini credential with a model identifier supplied by the account owner.
+- [ ] Add DeepL and Custom HTTPS credentials only when the corresponding account/endpoint is available.
+- [ ] Verify the API key is stored in Keychain and never appears in NSUserDefaults, repository files, app logs or build artifacts.
+- [ ] Edit a connection without entering a replacement key; verify the existing key remains usable.
+- [ ] Edit a connection with a replacement key; verify the new key is used.
+- [ ] Create Quick and AI Context profiles that reference the same credential; verify deleting one profile does not delete the credential.
+- [ ] Choose the active profile for each role and verify routing uses only that selected profile.
+- [ ] Delete a connection; verify dependent profiles are removed and its Keychain item is deleted.
+- [ ] Use a Custom endpoint with HTTP instead of HTTPS; verify it is rejected.
+- [ ] Use an invalid credential; verify the error is shown without displaying the key.
+
+## Translation Studio
+
+- [ ] Submit non-empty source text with a supported target language using Quick.
+- [ ] Submit the same source text using AI Context.
+- [ ] Run Hybrid and verify the Quick result appears before the final AI Context result.
+- [ ] Remove the active AI Context profile and run Hybrid; verify the Quick result remains visible and the refinement status is reported.
+- [ ] Use invalid input and text longer than 20,000 characters; verify validation occurs before sending.
+- [ ] Use an unsupported provider/model/language pair; verify a readable error is returned.
+- [ ] Verify the app stays responsive during network waits and timeout errors.
+- [ ] Verify Copy translation copies only the translated text.
+- [ ] Verify no source text, translation, prompt or screenshot is persisted by default.
+
+## Offline and game compatibility
+
+- [ ] Confirm Offline is shown as unavailable until a real on-device translation model is integrated.
+- [ ] Confirm OCR is not presented as translation.
+- [ ] Confirm the Blue Archive bundle filter remains a placeholder until the actual bundle identifier is verified.
+- [ ] Confirm Dialogue Replacement stays disabled until a game-version compatibility record is approved.
+- [ ] Confirm the tweak entry point remains inert in this scaffold.
+
+## Release evidence
+
+Record device, iOS version, jailbreak/bootstrap, provider/model, language pair, build commit, package scheme, result and any error. Never attach real API keys or sensitive game/account data to test reports.
