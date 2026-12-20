@@ -16,8 +16,9 @@ Only modify apps you are authorized to modify. Some games reject modified app bu
 
 ## Important runtime limitations
 
-- The overlay bootstrap is present in the dylib, but the current screen reader snapshots the host UIKit view hierarchy using the public `drawViewHierarchyInRect:` API. Games rendered primarily through Metal/Unity may not expose their actual game frame to that API. A successful library load therefore does not prove that OCR will see the dialogue.
-- Live translation requires an enabled Quick provider profile and its credential. The jailbreak PreferenceLoader/API Manager interface is not embedded in this non-jailbreak dylib artifact, so a fresh non-jailbreak game container does not automatically have provider settings. An in-game setup flow is a separate pending task.
+- The overlay bootstrap includes a Menu button. The menu exposes current OCR status and the latest recognized text, can trigger a new OCR pass, resets the scan/translation frames, and opens the in-game API / Model manager. The overlay root controller follows the host app's supported orientation mask and refreshes frame layout when the host window changes size.
+- The screen reader snapshots the host UIKit view hierarchy using the public `drawViewHierarchyInRect:` API. Games rendered primarily through Metal/Unity may not expose their actual game frame to that API. A successful library load therefore does not prove that OCR will see the dialogue.
+- Live translation requires an enabled Quick provider profile and its credential. Use Menu → Dịch vụ / API và Model inside the injected app to create and test a provider account. Each saved account can have its own API key and model identifier; a newly saved account automatically creates and activates a Quick profile. The game container has its own app preferences, so configure the connection inside the target app after injection.
 - The placeholder bundle filter in `KyoGameTranslator.plist` is for jailbreak tweak loaders. App-specific IPA injection tools generally load the library through the modified app executable instead; follow the chosen tool's own manifest and signing requirements.
 
 ## Validation
