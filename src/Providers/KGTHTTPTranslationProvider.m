@@ -93,6 +93,49 @@ static NSString * const KGTProviderOffline = @"offline";
       targetLanguage:(NSString *)targetLanguage
                 mode:(KGTTranslationMode)mode
           completion:(void (^)(NSString * _Nullable, NSError * _Nullable))completion {
+    [self performTranslationOfText:text
+                    sourceLanguage:sourceLanguage
+                    targetLanguage:targetLanguage
+                              mode:mode
+                     promptOverride:nil
+                     quickTranslation:nil
+                          completion:completion];
+}
+
+- (void)refineText:(NSString *)text
+  quickTranslation:(NSString *)quickTranslation
+    sourceLanguage:(NSString *)sourceLanguage
+    targetLanguage:(NSString *)targetLanguage
+        completion:(void (^)(NSString * _Nullable, NSError * _Nullable))completion {
+    NSString *provider = self.account.providerIdentifier.lowercaseString;
+    if (![provider isEqualToString:KGTProviderOpenAI] &&
+        ![provider isEqualToString:KGTProviderGemini] &&
+        ![provider isEqualToString:KGTProviderCustom]) {
+        completion(nil, [self errorWithCode:19 description:@"This provider does not support contextual refinement. The Quick result will be retained."]);
+        return;
+    }
+
+    NSString *source = sourceLanguage.length > 0 ? sourceLanguage : @"auto-detect";
+    NSString *prompt = [NSString stringWithFormat:
+        @"Refine the draft translation of the game dialogue below. Translate from %@ to %@. Use the original text as the source of truth and the Quick translation only as a draft. Preserve character names, terminology, honorifics, pronouns and voice. Do not add commentary. Return only the final translation.\n\nORIGINAL TEXT:\n%@\n\nQUICK TRANSLATION DRAFT:\n%@",
+        source, targetLanguage, text, quickTranslation];
+
+    [self performTranslationOfText:text
+                    sourceLanguage:sourceLanguage
+                    targetLanguage:targetLanguage
+                              mode:KGTTranslationModeAIContext
+                     promptOverride:prompt
+                     quickTranslation:quickTranslation
+                          completion:completion];
+}
+
+- (void)performTranslationOfText:(NSString *)text
+                  sourceLanguage:(NSString *)sourceLanguage
+                  targetLanguage:(NSString *)targetLanguage
+                            mode:(KGTTranslationMode)mode
+                   promptOverride:(NSString *)promptOverride
+                   quickTranslation:(NSString *)quickTranslation
+                        completion:(void (^)(NSString * _Nullable, NSError * _Nullable))completion {
     NSString *provider = self.account.providerIdentifier.lowercaseString;
     if (text.length == 0 || text.length > 20000 || targetLanguage.length == 0) {
         completion(nil, [self errorWithCode:18 description:@"Text must be non-empty and no longer than 20,000 characters, with a target language selected."]);
@@ -123,10 +166,11 @@ static NSString * const KGTProviderOffline = @"offline";
     [request setValue:@"application/json" forHTTPHeaderField:@"Content-Type"];
     [request setValue:@"application/json" forHTTPHeaderField:@"Accept"];
 
-    NSString *prompt = [self translationPromptForText:text
-                                       sourceLanguage:sourceLanguage
-                                       targetLanguage:targetLanguage
-                                                 mode:mode];
+    NSString *prompt = promptOverride.length > 0 ? promptOverride :
+        [self translationPromptForText:text
+                        sourceLanguage:sourceLanguage
+                        targetLanguage:targetLanguage
+                                  mode:mode];
     NSDictionary *body = nil;
 
     if ([provider isEqualToString:KGTProviderOpenAI]) {
@@ -157,14 +201,18 @@ static NSString * const KGTProviderOffline = @"offline";
         body = deepLBody;
     } else if ([provider isEqualToString:KGTProviderCustom]) {
         [request setValue:[NSString stringWithFormat:@"Bearer %@", apiKey] forHTTPHeaderField:@"Authorization"];
-        body = @{
+        NSMutableDictionary *customBody = [@{
             @"model": self.account.modelIdentifier,
             @"text": text,
             @"source_language": sourceLanguage ?: [NSNull null],
             @"target_language": targetLanguage,
             @"mode": mode == KGTTranslationModeQuick ? @"quick" :
                      (mode == KGTTranslationModeAIContext ? @"ai_context" : @"hybrid")
-        };
+        } mutableCopy];
+        if (quickTranslation.length > 0) {
+            customBody[@"quick_translation"] = quickTranslation;
+        }
+        body = customBody;
     } else {
         completion(nil, [self errorWithCode:13 description:@"Unknown translation provider."]);
         return;
