@@ -217,7 +217,9 @@ static NSString * const KGTProviderOffline = @"offline";
         field.clearButtonMode = UITextFieldViewModeWhileEditing;
     }];
     [form addTextFieldWithConfigurationHandler:^(UITextField *field) {
-        field.placeholder = @"Model identifier";
+        field.placeholder = [providerIdentifier isEqualToString:KGTProviderDeepL]
+            ? @"Model identifier (optional for DeepL)"
+            : @"Model identifier";
         field.text = existingAccount.modelIdentifier;
         field.autocapitalizationType = UITextAutocapitalizationTypeNone;
         field.autocorrectionType = UITextAutocorrectionTypeNo;
@@ -248,6 +250,9 @@ static NSString * const KGTProviderOffline = @"offline";
 
         NSString *name = [form.textFields[0].text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
         NSString *model = [form.textFields[1].text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+        if ([providerIdentifier isEqualToString:KGTProviderDeepL] && model.length == 0) {
+            model = @"default";
+        }
         NSString *endpoint = [form.textFields[2].text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
         NSString *key = [form.textFields[3].text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
 
