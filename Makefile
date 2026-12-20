@@ -21,7 +21,7 @@ KyoGameTranslator_FILES = \
 	src/GameAdapters/BlueArchive/KGTBlueArchiveAdapter.m
 
 KyoGameTranslator_CFLAGS = -fobjc-arc -Wall -Wextra
-KyoGameTranslator_FRAMEWORKS = Foundation UIKit
+KyoGameTranslator_FRAMEWORKS = Foundation UIKit Security
 KyoGameTranslator_PRIVATE_FRAMEWORKS =
 KyoGameTranslator_LIBRARIES =
 
