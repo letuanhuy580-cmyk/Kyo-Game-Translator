@@ -16,7 +16,11 @@ KyoGameTranslator_FILES = \
 	src/Core/KGTTranslationPipeline.m \
 	src/APIManager/KGTCredentialVault.m \
 	src/APIManager/KGTConnectionProfile.m \
+	src/APIManager/KGTProviderAccount.m \
+	src/APIManager/KGTProviderAccountStore.m \
+	src/APIManager/KGTConnectionProfileStore.m \
 	src/UI/KGTFloatingPanelView.m \
+	src/UI/KGTAPIManagerViewController.m \
 	src/UI/KGTSettingsViewController.m \
 	src/GameAdapters/BlueArchive/KGTBlueArchiveAdapter.m
 
