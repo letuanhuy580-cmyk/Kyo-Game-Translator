@@ -5,6 +5,7 @@
 #import "../APIManager/KGTConnectionProfileStore.h"
 #import "../APIManager/KGTCredentialVault.h"
 #import "../Providers/KGTHTTPTranslationProvider.h"
+#import <SafariServices/SafariServices.h>
 
 static NSString * const KGTProviderOpenAI = @"openai";
 static NSString * const KGTProviderGemini = @"gemini";
@@ -12,11 +13,12 @@ static NSString * const KGTProviderDeepL = @"deepl";
 static NSString * const KGTProviderCustom = @"custom";
 static NSString * const KGTProviderOffline = @"offline";
 
-@interface KGTAPIManagerViewController ()
+@interface KGTAPIManagerViewController () <SFSafariViewControllerDelegate>
 @property (nonatomic, strong) KGTProviderAccountStore *accountStore;
 @property (nonatomic, strong) KGTConnectionProfileStore *profileStore;
 @property (nonatomic, strong) KGTCredentialVault *credentialVault;
 @property (nonatomic, copy) NSArray<NSDictionary<NSString *, NSString *> *> *providerDescriptors;
+@property (nonatomic, copy) NSString *pendingProviderIdentifier;
 @end
 
 @implementation KGTAPIManagerViewController
@@ -24,7 +26,7 @@ static NSString * const KGTProviderOffline = @"offline";
 - (void)viewDidLoad {
     [super viewDidLoad];
 
-    self.title = @"Engine / API Manager";
+    self.title = @"Cài dịch vụ AI";
     self.tableView.backgroundColor = [UIColor colorWithRed:0.035 green:0.055 blue:0.09 alpha:1.0];
     self.tableView.separatorColor = [UIColor colorWithWhite:1.0 alpha:0.10];
     self.tableView.rowHeight = UITableViewAutomaticDimension;
@@ -35,12 +37,22 @@ static NSString * const KGTProviderOffline = @"offline";
     self.credentialVault = [[KGTCredentialVault alloc] init];
 
     self.providerDescriptors = @[
-        @{@"identifier": KGTProviderOpenAI, @"title": @"OpenAI API"},
+        @{@"identifier": KGTProviderOpenAI, @"title": @"OpenAI"},
         @{@"identifier": KGTProviderGemini, @"title": @"Google Gemini"},
         @{@"identifier": KGTProviderDeepL, @"title": @"DeepL"},
-        @{@"identifier": KGTProviderCustom, @"title": @"Custom HTTPS API"},
-        @{@"identifier": KGTProviderOffline, @"title": @"Offline engine"}
+        @{@"identifier": KGTProviderCustom, @"title": @"API tuỳ chỉnh"},
+        @{@"identifier": KGTProviderOffline, @"title": @"Dịch ngoại tuyến"}
     ];
+
+    UIView *header = [[UIView alloc] initWithFrame:CGRectMake(0, 0, CGRectGetWidth(self.tableView.bounds), 116.0)];
+    UILabel *guide = [[UILabel alloc] initWithFrame:CGRectMake(16.0, 12.0, MAX(0.0, CGRectGetWidth(header.bounds) - 32.0), 96.0)];
+    guide.autoresizingMask = UIViewAutoresizingFlexibleWidth;
+    guide.numberOfLines = 0;
+    guide.font = [UIFont systemFontOfSize:12.5];
+    guide.textColor = [UIColor colorWithWhite:1.0 alpha:0.78];
+    guide.text = @"CÀI ĐẶT NHANH\n1. Chọn OpenAI, Gemini hoặc DeepL.\n2. Mở trang chính thức để lấy API key.\n3. Dán key và Model ID vào Kyo rồi lưu.\nKyo tự tạo kết nối Dịch nhanh → Tiếng Việt.";
+    [header addSubview:guide];
+    self.tableView.tableHeaderView = header;
 
     self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc]
         initWithBarButtonSystemItem:UIBarButtonSystemItemAdd
@@ -61,7 +73,7 @@ static NSString * const KGTProviderOffline = @"offline";
 - (NSString *)tableView:(UITableView *)tableView titleForHeaderInSection:(NSInteger)section {
     (void)tableView;
     if (section == (NSInteger)self.providerDescriptors.count) {
-        return @"CONNECTION PROFILES";
+        return @"CẤU HÌNH NÂNG CAO";
     }
     return self.providerDescriptors[section][@"title"].uppercaseString;
 }
@@ -69,13 +81,16 @@ static NSString * const KGTProviderOffline = @"offline";
 - (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section {
     (void)tableView;
     if (section >= (NSInteger)self.providerDescriptors.count) {
-        return @"A profile references one provider credential and one model. The same credential can be reused by multiple profiles.";
+        return @"Kyo tự chọn cấu hình Dịch nhanh khi anh lưu API key. Các cấu hình AI ngữ cảnh chỉ cần tạo khi thật sự muốn dùng thêm.";
     }
     NSString *identifier = self.providerDescriptors[section][@"identifier"];
     if ([identifier isEqualToString:KGTProviderOffline]) {
-        return @"Offline translation requires a real local translation model. OCR or cached text alone is not offline translation.";
+        return @"Bản này chưa tích hợp mô hình dịch ngoại tuyến. Chọn dịch vụ API để dùng chức năng Dịch ngay.";
     }
-    return @"Credentials are stored separately in iOS Keychain. Provider metadata and model/profile settings contain no API key.";
+    if ([identifier isEqualToString:KGTProviderDeepL]) {
+        return @"DeepL không cần Model ID trong bản này. API key được lưu riêng trong iOS Keychain.";
+    }
+    return @"Cần API key và Model ID do chính nhà cung cấp cung cấp. API có thể có hạn mức hoặc phí riêng.";
 }
 
 - (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
@@ -109,12 +124,12 @@ static NSString * const KGTProviderOffline = @"offline";
     if (indexPath.section == (NSInteger)self.providerDescriptors.count) {
         NSArray<KGTConnectionProfile *> *profiles = [self.profileStore allProfiles];
         KGTConnectionProfile *profile = profiles[indexPath.row];
-        NSString *role = profile.role == KGTConnectionProfileRoleQuick ? @"Quick" : @"AI Context";
-        cell.textLabel.text = profile.profileIdentifier;
+        NSString *role = profile.role == KGTConnectionProfileRoleQuick ? @"Dịch nhanh" : @"AI ngữ cảnh";
         KGTConnectionProfile *activeProfile = [self.profileStore activeProfileForRole:profile.role];
         BOOL isActive = [activeProfile.profileIdentifier isEqualToString:profile.profileIdentifier];
+        cell.textLabel.text = profile.profileIdentifier;
         cell.detailTextLabel.text = [NSString stringWithFormat:@"%@ · %@ · %@%@",
-            role, profile.providerIdentifier, profile.modelIdentifier, isActive ? @" · ACTIVE" : @""];
+            role, profile.providerIdentifier, profile.modelIdentifier, isActive ? @" · ĐANG DÙNG" : @""];
         cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
         return cell;
     }
@@ -123,8 +138,8 @@ static NSString * const KGTProviderOffline = @"offline";
     NSString *providerTitle = self.providerDescriptors[indexPath.section][@"title"];
 
     if ([providerIdentifier isEqualToString:KGTProviderOffline]) {
-        cell.textLabel.text = @"Local model not configured";
-        cell.detailTextLabel.text = @"No offline translation runtime is bundled in this build.";
+        cell.textLabel.text = @"Chưa có mô hình ngoại tuyến";
+        cell.detailTextLabel.text = @"Chưa tích hợp trong bản thử nghiệm này.";
         cell.textLabel.textColor = [UIColor colorWithWhite:1.0 alpha:0.72];
         cell.selectionStyle = UITableViewCellSelectionStyleNone;
         return cell;
@@ -132,8 +147,8 @@ static NSString * const KGTProviderOffline = @"offline";
 
     NSArray<KGTProviderAccount *> *accounts = [self.accountStore accountsForProvider:providerIdentifier];
     if (accounts.count == 0) {
-        cell.textLabel.text = [NSString stringWithFormat:@"Add %@ connection", providerTitle];
-        cell.detailTextLabel.text = @"No credential stored";
+        cell.textLabel.text = [NSString stringWithFormat:@"Thêm %@ ", providerTitle];
+        cell.detailTextLabel.text = @"Chưa có API key · chạm để xem hướng dẫn";
         cell.textLabel.textColor = [UIColor colorWithRed:0.55 green:0.78 blue:1.0 alpha:1.0];
         cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
         return cell;
@@ -142,7 +157,7 @@ static NSString * const KGTProviderOffline = @"offline";
     KGTProviderAccount *account = accounts[indexPath.row];
     cell.textLabel.text = account.displayName;
     cell.detailTextLabel.text = [NSString stringWithFormat:@"%@ · %@",
-        account.modelIdentifier, account.isEnabled ? @"Enabled" : @"Disabled"];
+        account.modelIdentifier, account.isEnabled ? @"Đã bật" : @"Đã tắt"];
     cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
     return cell;
 }
@@ -160,8 +175,8 @@ static NSString * const KGTProviderOffline = @"offline";
 
     NSString *providerIdentifier = self.providerDescriptors[indexPath.section][@"identifier"];
     if ([providerIdentifier isEqualToString:KGTProviderOffline]) {
-        [self showMessage:@"Offline model unavailable"
-                  message:@"The offline translation engine has not been installed in this development build."];
+        [self showMessage:@"Chưa có dịch ngoại tuyến"
+                  message:@"Bản này chưa tích hợp mô hình dịch ngoại tuyến. Anh hãy chọn một dịch vụ API để dùng Dịch ngay."];
         return;
     }
 
@@ -174,8 +189,8 @@ static NSString * const KGTProviderOffline = @"offline";
 }
 
 - (void)addProviderAccount {
-    UIAlertController *picker = [UIAlertController alertControllerWithTitle:@"Add provider"
-                                                                     message:@"Choose the service for this credential."
+    UIAlertController *picker = [UIAlertController alertControllerWithTitle:@"Chọn dịch vụ dịch"
+                                                                     message:@"Chọn nơi anh có API key."
                                                               preferredStyle:UIAlertControllerStyleActionSheet];
     for (NSDictionary *descriptor in self.providerDescriptors) {
         NSString *identifier = descriptor[@"identifier"];
@@ -188,60 +203,121 @@ static NSString * const KGTProviderOffline = @"offline";
             [self showAddAccountFormForProvider:identifier];
         }]];
     }
-    [picker addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+    [picker addAction:[UIAlertAction actionWithTitle:@"Huỷ" style:UIAlertActionStyleCancel handler:nil]];
     picker.popoverPresentationController.barButtonItem = self.navigationItem.rightBarButtonItem;
     [self presentViewController:picker animated:YES completion:nil];
 }
 
 - (void)showAddAccountFormForProvider:(NSString *)providerIdentifier {
-    [self showAccountFormForProvider:providerIdentifier existingAccount:nil];
+    NSString *providerTitle = [self titleForProvider:providerIdentifier];
+    NSString *urlString = nil;
+    NSString *instructions = nil;
+
+    if ([providerIdentifier isEqualToString:KGTProviderOpenAI]) {
+        urlString = @"https://platform.openai.com/api-keys";
+        instructions = @"Mở trang OpenAI để tạo API key. Quay lại Kyo, nhập API key và Model ID mà tài khoản của anh được phép dùng.";
+    } else if ([providerIdentifier isEqualToString:KGTProviderGemini]) {
+        urlString = @"https://aistudio.google.com/app/apikey";
+        instructions = @"Mở Google AI Studio, tạo hoặc sao chép API key. Quay lại Kyo và nhập key cùng Model ID có trong tài khoản.";
+    } else if ([providerIdentifier isEqualToString:KGTProviderDeepL]) {
+        urlString = @"https://developers.deepl.com/docs/getting-started/quickstart";
+        instructions = @"Mở hướng dẫn DeepL để lấy API key. Bản Kyo này dùng endpoint DeepL API Free mặc định và không cần Model ID.";
+    } else {
+        instructions = @"Cần URL HTTPS của API tương thích, Model ID và API key. Chỉ dùng endpoint của nhà cung cấp mà anh tin cậy.";
+    }
+
+    UIAlertController *guide = [UIAlertController alertControllerWithTitle:[NSString stringWithFormat:@"Thiết lập %@", providerTitle]
+                                                                   message:[NSString stringWithFormat:@"%@\n\nLưu ý: API key là bí mật, chỉ nhập trong Kyo. API có thể có hạn mức hoặc phí riêng. Nếu dịch vụ yêu cầu điều kiện tuổi hoặc thanh toán, nhờ phụ huynh/người giám hộ quản lý tài khoản và chi phí.", instructions]
+                                                            preferredStyle:UIAlertControllerStyleAlert];
+    [guide addAction:[UIAlertAction actionWithTitle:@"Để sau" style:UIAlertActionStyleCancel handler:nil]];
+    [guide addAction:[UIAlertAction actionWithTitle:@"Tiếp tục nhập key" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
+        [self showAccountFormForProvider:providerIdentifier existingAccount:nil];
+    }]];
+    if (urlString.length > 0) {
+        [guide addAction:[UIAlertAction actionWithTitle:@"Mở trang chính thức"
+                                                  style:UIAlertActionStyleDefault
+                                                handler:^(__unused UIAlertAction *action) {
+            self.pendingProviderIdentifier = providerIdentifier;
+            SFSafariViewController *browser = [[SFSafariViewController alloc] initWithURL:[NSURL URLWithString:urlString]];
+            browser.delegate = self;
+            [self presentViewController:browser animated:YES completion:nil];
+        }]];
+    }
+    [self presentViewController:guide animated:YES completion:nil];
 }
 
-- (void)showEditAccountFormForAccount:(KGTProviderAccount *)account {
-    [self showAccountFormForProvider:account.providerIdentifier existingAccount:account];
+- (void)safariViewControllerDidFinish:(SFSafariViewController *)controller {
+    NSString *providerIdentifier = self.pendingProviderIdentifier;
+    self.pendingProviderIdentifier = nil;
+    [self dismissViewControllerAnimated:YES completion:^{
+        if (providerIdentifier.length > 0) {
+            [self showAccountFormForProvider:providerIdentifier existingAccount:nil];
+        }
+    }];
 }
 
 - (void)showAccountFormForProvider:(NSString *)providerIdentifier existingAccount:(KGTProviderAccount *)existingAccount {
     NSString *providerTitle = [self titleForProvider:providerIdentifier];
-    NSString *formTitle = existingAccount ? @"Edit connection" : [NSString stringWithFormat:@"Add %@", providerTitle];
-    NSString *formMessage = existingAccount
-        ? @"Leave the API key blank to keep the currently stored Keychain credential."
-        : @"The API key is stored in Keychain. Do not paste a key into GitHub or a source file.";
+    BOOL isDeepL = [providerIdentifier isEqualToString:KGTProviderDeepL];
+    BOOL isCustom = [providerIdentifier isEqualToString:KGTProviderCustom];
+
+    NSString *formTitle = existingAccount ? @"Sửa kết nối" : [NSString stringWithFormat:@"Thêm %@", providerTitle];
+    NSString *formMessage = isDeepL
+        ? @"Nhập API key DeepL. Kyo sẽ tự dùng cấu hình mặc định, không cần Model ID."
+        : (isCustom
+            ? @"Nhập tên, Model ID, URL HTTPS và API key của dịch vụ tương thích."
+            : @"Nhập API key và Model ID chính xác do nhà cung cấp hiển thị. Không nhập mật khẩu tài khoản vào đây.");
+
     UIAlertController *form = [UIAlertController alertControllerWithTitle:formTitle
                                                                    message:formMessage
                                                             preferredStyle:UIAlertControllerStyleAlert];
 
+    NSUInteger nameIndex = 0;
+    NSUInteger modelIndex = NSNotFound;
+    NSUInteger endpointIndex = NSNotFound;
+    NSUInteger keyIndex = NSNotFound;
+
     [form addTextFieldWithConfigurationHandler:^(UITextField *field) {
-        field.placeholder = @"Connection name (e.g. Main)";
-        field.text = existingAccount.displayName;
+        field.placeholder = @"Tên kết nối";
+        field.text = existingAccount ? existingAccount.displayName : @"Kết nối chính";
         field.autocapitalizationType = UITextAutocapitalizationTypeWords;
         field.clearButtonMode = UITextFieldViewModeWhileEditing;
     }];
+
+    if (!isDeepL) {
+        modelIndex = form.textFields.count;
+        [form addTextFieldWithConfigurationHandler:^(UITextField *field) {
+            field.placeholder = @"Model ID (xem tại nhà cung cấp)";
+            field.text = existingAccount.modelIdentifier;
+            field.autocapitalizationType = UITextAutocapitalizationTypeNone;
+            field.autocorrectionType = UITextAutocorrectionTypeNo;
+            field.clearButtonMode = UITextFieldViewModeWhileEditing;
+        }];
+    }
+
+    if (isCustom) {
+        endpointIndex = form.textFields.count;
+        [form addTextFieldWithConfigurationHandler:^(UITextField *field) {
+            field.placeholder = @"URL HTTPS của API";
+            field.text = existingAccount.endpointURLString;
+            field.keyboardType = UIKeyboardTypeURL;
+            field.autocapitalizationType = UITextAutocapitalizationTypeNone;
+            field.autocorrectionType = UITextAutocorrectionTypeNo;
+        }];
+    }
+
+    keyIndex = form.textFields.count;
     [form addTextFieldWithConfigurationHandler:^(UITextField *field) {
-        field.placeholder = [providerIdentifier isEqualToString:KGTProviderDeepL]
-            ? @"Model identifier (optional for DeepL)"
-            : @"Model identifier";
-        field.text = existingAccount.modelIdentifier;
+        field.placeholder = existingAccount ? @"API key mới (để trống để giữ key cũ)" : @"Dán API key vào đây";
+        field.text = nil;
+        field.secureTextEntry = YES;
         field.autocapitalizationType = UITextAutocapitalizationTypeNone;
         field.autocorrectionType = UITextAutocorrectionTypeNo;
         field.clearButtonMode = UITextFieldViewModeWhileEditing;
     }];
-    [form addTextFieldWithConfigurationHandler:^(UITextField *field) {
-        field.placeholder = [providerIdentifier isEqualToString:KGTProviderCustom] ? @"HTTPS endpoint (required)" : @"Custom HTTPS endpoint (optional)";
-        field.text = existingAccount.endpointURLString;
-        field.keyboardType = UIKeyboardTypeURL;
-        field.autocapitalizationType = UITextAutocapitalizationTypeNone;
-        field.autocorrectionType = UITextAutocorrectionTypeNo;
-    }];
-    [form addTextFieldWithConfigurationHandler:^(UITextField *field) {
-        field.placeholder = existingAccount ? @"New API key (leave blank to keep current)" : @"API key";
-        field.secureTextEntry = YES;
-        field.autocapitalizationType = UITextAutocapitalizationTypeNone;
-        field.autocorrectionType = UITextAutocorrectionTypeNo;
-    }];
 
     __weak typeof(self) weakSelf = self;
-    [form addAction:[UIAlertAction actionWithTitle:@"Save credential"
+    [form addAction:[UIAlertAction actionWithTitle:@"Lưu kết nối"
                                              style:UIAlertActionStyleDefault
                                            handler:^(__unused UIAlertAction *action) {
         __strong typeof(weakSelf) self = weakSelf;
@@ -249,21 +325,24 @@ static NSString * const KGTProviderOffline = @"offline";
             return;
         }
 
-        NSString *name = [form.textFields[0].text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
-        NSString *model = [form.textFields[1].text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
-        if ([providerIdentifier isEqualToString:KGTProviderDeepL] && model.length == 0) {
-            model = @"default";
+        NSString *name = [form.textFields[nameIndex].text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+        if (name.length == 0) {
+            name = @"Kết nối chính";
         }
-        NSString *endpoint = [form.textFields[2].text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
-        NSString *key = [form.textFields[3].text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
 
-        if (name.length == 0 || model.length == 0 || (!existingAccount && key.length == 0)) {
-            [self showMessage:@"Missing information"
-                      message:@"Connection name and model are required. A new connection also needs an API key."];
+        NSString *model = isDeepL ? @"default" :
+            [form.textFields[modelIndex].text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+        NSString *endpoint = isCustom ?
+            [form.textFields[endpointIndex].text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet] : @"";
+        NSString *key = [form.textFields[keyIndex].text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+
+        if ((!isDeepL && model.length == 0) || (!existingAccount && key.length == 0)) {
+            [self showMessage:@"Thiếu thông tin"
+                      message:isDeepL ? @"Anh cần nhập API key DeepL." : @"Anh cần nhập Model ID và API key."];
             return;
         }
-        if ([providerIdentifier isEqualToString:KGTProviderCustom] && endpoint.length == 0) {
-            [self showMessage:@"Endpoint required" message:@"Custom API connections require an HTTPS endpoint."];
+        if (isCustom && endpoint.length == 0) {
+            [self showMessage:@"Thiếu URL API" message:@"API tuỳ chỉnh cần URL HTTPS."];
             return;
         }
 
@@ -281,13 +360,13 @@ static NSString * const KGTProviderOffline = @"offline";
             enabled:existingAccount ? existingAccount.isEnabled : YES];
 
         if (!account) {
-            [self showMessage:@"Invalid connection" message:@"The endpoint must be a valid HTTPS URL."];
+            [self showMessage:@"Kết nối không hợp lệ" message:@"URL API phải là địa chỉ HTTPS hợp lệ."];
             return;
         }
 
         NSError *error = nil;
         if (key.length > 0 && ![self.credentialVault storeCredential:key forIdentifier:credentialIdentifier error:&error]) {
-            [self showMessage:@"Keychain error" message:error.localizedDescription ?: @"Unable to store the API key."];
+            [self showMessage:@"Lỗi lưu API key" message:error.localizedDescription ?: @"Không thể lưu API key vào Keychain."];
             return;
         }
 
@@ -295,8 +374,8 @@ static NSString * const KGTProviderOffline = @"offline";
             if (!existingAccount) {
                 [self.credentialVault deleteCredentialForIdentifier:credentialIdentifier error:nil];
             }
-            [self showMessage:@"Could not save connection"
-                      message:error.localizedDescription ?: @"Unable to persist provider settings."];
+            [self showMessage:@"Không lưu được kết nối"
+                      message:error.localizedDescription ?: @"Không thể lưu cấu hình dịch vụ."];
             return;
         }
 
@@ -313,41 +392,20 @@ static NSString * const KGTProviderOffline = @"offline";
                     [self.profileStore saveProfile:updatedProfile error:nil];
                 }
             }
+        } else {
+            [self createProfileForAccount:account role:KGTConnectionProfileRoleQuick suffix:@"quick"];
         }
 
         [self.tableView reloadData];
         if (!existingAccount) {
-            [self askForProfileRoleForAccount:account];
+            [self showMessage:@"Đã lưu kết nối"
+                      message:@"Kyo đã tự tạo và chọn cấu hình Dịch nhanh → Tiếng Việt. Quay lại màn hình trước rồi bấm Dịch ngay. Anh có thể kiểm tra kết nối trước khi dùng."];
+        } else {
+            [self showMessage:@"Đã cập nhật" message:@"Thông tin kết nối đã được lưu."];
         }
     }]];
-    [form addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+    [form addAction:[UIAlertAction actionWithTitle:@"Huỷ" style:UIAlertActionStyleCancel handler:nil]];
     [self presentViewController:form animated:YES completion:nil];
-}
-
-- (void)askForProfileRoleForAccount:(KGTProviderAccount *)account {
-    UIAlertController *choice = [UIAlertController alertControllerWithTitle:@"Create connection profile?"
-                                                                    message:@"The saved credential can be reused by multiple profiles."
-                                                             preferredStyle:UIAlertControllerStyleActionSheet];
-
-    [choice addAction:[UIAlertAction actionWithTitle:@"Quick"
-                                               style:UIAlertActionStyleDefault
-                                             handler:^(__unused UIAlertAction *action) {
-        [self createProfileForAccount:account role:KGTConnectionProfileRoleQuick suffix:@"quick"];
-    }]];
-    [choice addAction:[UIAlertAction actionWithTitle:@"AI Context"
-                                               style:UIAlertActionStyleDefault
-                                             handler:^(__unused UIAlertAction *action) {
-        [self createProfileForAccount:account role:KGTConnectionProfileRoleAIContext suffix:@"ai"];
-    }]];
-    [choice addAction:[UIAlertAction actionWithTitle:@"Both roles"
-                                               style:UIAlertActionStyleDefault
-                                             handler:^(__unused UIAlertAction *action) {
-        [self createProfileForAccount:account role:KGTConnectionProfileRoleQuick suffix:@"quick"];
-        [self createProfileForAccount:account role:KGTConnectionProfileRoleAIContext suffix:@"ai"];
-    }]];
-    [choice addAction:[UIAlertAction actionWithTitle:@"Not now" style:UIAlertActionStyleCancel handler:nil]];
-    choice.popoverPresentationController.barButtonItem = self.navigationItem.rightBarButtonItem;
-    [self presentViewController:choice animated:YES completion:nil];
 }
 
 - (void)createProfileForAccount:(KGTProviderAccount *)account
@@ -365,42 +423,38 @@ static NSString * const KGTProviderOffline = @"offline";
 
     NSError *error = nil;
     if (![self.profileStore saveProfile:profile error:&error]) {
-        [self showMessage:@"Profile error" message:error.localizedDescription ?: @"Unable to save connection profile."];
+        [self showMessage:@"Lỗi cấu hình" message:error.localizedDescription ?: @"Không thể lưu cấu hình kết nối."];
         return;
     }
+    [self.profileStore setActiveProfileIdentifier:identifier forRole:role error:nil];
     [self.tableView reloadData];
 }
 
 - (void)showActionsForAccount:(KGTProviderAccount *)account {
     UIAlertController *actions = [UIAlertController alertControllerWithTitle:account.displayName
-                                                                      message:[NSString stringWithFormat:@"%@ · %@\nAPI key: stored securely (hidden)", account.providerIdentifier, account.modelIdentifier]
+                                                                      message:[NSString stringWithFormat:@"%@ · %@\nAPI key: đã lưu an toàn (được ẩn)", account.providerIdentifier, account.modelIdentifier]
                                                                preferredStyle:UIAlertControllerStyleActionSheet];
-    [actions addAction:[UIAlertAction actionWithTitle:@"Test connection"
+    [actions addAction:[UIAlertAction actionWithTitle:@"Kiểm tra kết nối"
                                                 style:UIAlertActionStyleDefault
                                               handler:^(__unused UIAlertAction *action) {
         [self confirmConnectionTestForAccount:account];
     }]];
-    [actions addAction:[UIAlertAction actionWithTitle:@"Edit connection"
+    [actions addAction:[UIAlertAction actionWithTitle:@"Sửa kết nối"
                                                 style:UIAlertActionStyleDefault
                                               handler:^(__unused UIAlertAction *action) {
-        [self showEditAccountFormForAccount:account];
+        [self showAccountFormForProvider:account.providerIdentifier existingAccount:account];
     }]];
-    [actions addAction:[UIAlertAction actionWithTitle:@"Create Quick profile"
-                                                style:UIAlertActionStyleDefault
-                                              handler:^(__unused UIAlertAction *action) {
-        [self createProfileForAccount:account role:KGTConnectionProfileRoleQuick suffix:@"quick"];
-    }]];
-    [actions addAction:[UIAlertAction actionWithTitle:@"Create AI Context profile"
+    [actions addAction:[UIAlertAction actionWithTitle:@"Tạo cấu hình AI ngữ cảnh"
                                                 style:UIAlertActionStyleDefault
                                               handler:^(__unused UIAlertAction *action) {
         [self createProfileForAccount:account role:KGTConnectionProfileRoleAIContext suffix:@"ai"];
     }]];
-    [actions addAction:[UIAlertAction actionWithTitle:@"Delete connection"
+    [actions addAction:[UIAlertAction actionWithTitle:@"Xoá kết nối"
                                                 style:UIAlertActionStyleDestructive
                                               handler:^(__unused UIAlertAction *action) {
         [self confirmDeleteAccount:account];
     }]];
-    [actions addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+    [actions addAction:[UIAlertAction actionWithTitle:@"Đóng" style:UIAlertActionStyleCancel handler:nil]];
     actions.popoverPresentationController.sourceView = self.view;
     actions.popoverPresentationController.sourceRect = CGRectMake(CGRectGetMidX(self.view.bounds), CGRectGetMidY(self.view.bounds), 1.0, 1.0);
     [self presentViewController:actions animated:YES completion:nil];
@@ -408,12 +462,12 @@ static NSString * const KGTProviderOffline = @"offline";
 
 - (void)confirmConnectionTestForAccount:(KGTProviderAccount *)account {
     UIAlertController *confirmation = [UIAlertController
-        alertControllerWithTitle:@"Test provider connection?"
-        message:@"This sends the short test phrase “Hello” to the selected provider and asks for Vietnamese. It does not send game text or reveal the API key, but it may use API quota or incur a small charge."
+        alertControllerWithTitle:@"Kiểm tra kết nối?"
+        message:@"Kyo sẽ gửi câu thử ngắn “Hello” tới nhà cung cấp và yêu cầu dịch sang tiếng Việt. Không gửi văn bản game hoặc API key. Yêu cầu có thể dùng hạn mức hoặc phát sinh phí theo gói API."
         preferredStyle:UIAlertControllerStyleAlert];
 
     __weak typeof(self) weakSelf = self;
-    [confirmation addAction:[UIAlertAction actionWithTitle:@"Send test request"
+    [confirmation addAction:[UIAlertAction actionWithTitle:@"Gửi yêu cầu thử"
                                                      style:UIAlertActionStyleDefault
                                                    handler:^(__unused UIAlertAction *action) {
         __strong typeof(weakSelf) self = weakSelf;
@@ -422,8 +476,8 @@ static NSString * const KGTProviderOffline = @"offline";
         }
 
         UIAlertController *progress = [UIAlertController
-            alertControllerWithTitle:@"Testing connection"
-            message:@"Sending a short request to the provider…"
+            alertControllerWithTitle:@"Đang kiểm tra"
+            message:@"Đang gửi yêu cầu thử tới nhà cung cấp…"
             preferredStyle:UIAlertControllerStyleAlert];
 
         [self presentViewController:progress animated:YES completion:^{
@@ -444,11 +498,11 @@ static NSString * const KGTProviderOffline = @"offline";
 
                     void (^showResult)(void) = ^{
                         if (error) {
-                            [strongSelf showMessage:@"Connection test failed"
-                                           message:error.localizedDescription ?: @"The provider request could not be completed."];
+                            [strongSelf showMessage:@"Kiểm tra thất bại"
+                                           message:error.localizedDescription ?: @"Không thể hoàn tất yêu cầu tới nhà cung cấp."];
                         } else {
-                            [strongSelf showMessage:@"Connection successful"
-                                           message:[NSString stringWithFormat:@"The provider returned: %@", translatedText ?: @"(empty response)"]];
+                            [strongSelf showMessage:@"Kết nối thành công"
+                                           message:[NSString stringWithFormat:@"Kết quả: %@", translatedText ?: @"(không có nội dung)"]];
                         }
                     };
 
@@ -461,22 +515,22 @@ static NSString * const KGTProviderOffline = @"offline";
             }];
         }];
     }]];
-    [confirmation addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+    [confirmation addAction:[UIAlertAction actionWithTitle:@"Huỷ" style:UIAlertActionStyleCancel handler:nil]];
     [self presentViewController:confirmation animated:YES completion:nil];
 }
 
 - (void)confirmDeleteAccount:(KGTProviderAccount *)account {
     UIAlertController *confirmation = [UIAlertController
-        alertControllerWithTitle:@"Delete provider connection?"
-        message:@"Profiles using this credential will also be removed. The API key will be deleted from Keychain."
+        alertControllerWithTitle:@"Xoá kết nối?"
+        message:@"Các cấu hình dùng API key này cũng sẽ bị xoá. API key sẽ được xoá khỏi Keychain."
         preferredStyle:UIAlertControllerStyleAlert];
 
-    [confirmation addAction:[UIAlertAction actionWithTitle:@"Delete"
+    [confirmation addAction:[UIAlertAction actionWithTitle:@"Xoá"
                                                      style:UIAlertActionStyleDestructive
                                                    handler:^(__unused UIAlertAction *action) {
         NSError *error = nil;
         if (![self.credentialVault deleteCredentialForIdentifier:account.credentialIdentifier error:&error]) {
-            [self showMessage:@"Keychain error" message:error.localizedDescription ?: @"Unable to delete credential."];
+            [self showMessage:@"Lỗi Keychain" message:error.localizedDescription ?: @"Không thể xoá API key."];
             return;
         }
 
@@ -488,30 +542,31 @@ static NSString * const KGTProviderOffline = @"offline";
         [self.accountStore deleteAccountWithIdentifier:account.accountIdentifier error:nil];
         [self.tableView reloadData];
     }]];
-    [confirmation addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+    [confirmation addAction:[UIAlertAction actionWithTitle:@"Huỷ" style:UIAlertActionStyleCancel handler:nil]];
     [self presentViewController:confirmation animated:YES completion:nil];
 }
 
 - (void)showActionsForProfile:(KGTConnectionProfile *)profile {
-    UIAlertController *actions = [UIAlertController alertControllerWithTitle:@"Connection profile"
+    NSString *role = profile.role == KGTConnectionProfileRoleQuick ? @"Dịch nhanh" : @"AI ngữ cảnh";
+    UIAlertController *actions = [UIAlertController alertControllerWithTitle:role
                                                                       message:[NSString stringWithFormat:@"%@ · %@", profile.providerIdentifier, profile.modelIdentifier]
                                                                preferredStyle:UIAlertControllerStyleActionSheet];
     KGTConnectionProfile *activeProfile = [self.profileStore activeProfileForRole:profile.role];
     if (![activeProfile.profileIdentifier isEqualToString:profile.profileIdentifier] && profile.isEnabled) {
-        [actions addAction:[UIAlertAction actionWithTitle:@"Set as active for this role"
+        [actions addAction:[UIAlertAction actionWithTitle:@"Đặt làm cấu hình đang dùng"
                                                     style:UIAlertActionStyleDefault
                                                   handler:^(__unused UIAlertAction *action) {
             NSError *error = nil;
             if (![self.profileStore setActiveProfileIdentifier:profile.profileIdentifier
                                                         forRole:profile.role
                                                           error:&error]) {
-                [self showMessage:@"Could not select profile" message:error.localizedDescription ?: @"Profile selection failed."];
+                [self showMessage:@"Không chọn được cấu hình" message:error.localizedDescription ?: @"Không thể chọn cấu hình."];
                 return;
             }
             [self.tableView reloadData];
         }]];
     }
-    NSString *toggleTitle = profile.isEnabled ? @"Disable profile" : @"Enable profile";
+    NSString *toggleTitle = profile.isEnabled ? @"Tắt cấu hình" : @"Bật cấu hình";
     [actions addAction:[UIAlertAction actionWithTitle:toggleTitle
                                                 style:UIAlertActionStyleDefault
                                               handler:^(__unused UIAlertAction *action) {
@@ -525,13 +580,13 @@ static NSString * const KGTProviderOffline = @"offline";
         [self.profileStore saveProfile:updated error:nil];
         [self.tableView reloadData];
     }]];
-    [actions addAction:[UIAlertAction actionWithTitle:@"Delete profile"
+    [actions addAction:[UIAlertAction actionWithTitle:@"Xoá cấu hình"
                                                 style:UIAlertActionStyleDestructive
                                               handler:^(__unused UIAlertAction *action) {
         [self.profileStore deleteProfileWithIdentifier:profile.profileIdentifier error:nil];
         [self.tableView reloadData];
     }]];
-    [actions addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+    [actions addAction:[UIAlertAction actionWithTitle:@"Đóng" style:UIAlertActionStyleCancel handler:nil]];
     actions.popoverPresentationController.sourceView = self.view;
     actions.popoverPresentationController.sourceRect = CGRectMake(CGRectGetMidX(self.view.bounds), CGRectGetMidY(self.view.bounds), 1.0, 1.0);
     [self presentViewController:actions animated:YES completion:nil];
@@ -550,7 +605,7 @@ static NSString * const KGTProviderOffline = @"offline";
     UIAlertController *alert = [UIAlertController alertControllerWithTitle:title
                                                                    message:message
                                                             preferredStyle:UIAlertControllerStyleAlert];
-    [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
+    [alert addAction:[UIAlertAction actionWithTitle:@"Đóng" style:UIAlertActionStyleDefault handler:nil]];
     [self presentViewController:alert animated:YES completion:nil];
 }
 
