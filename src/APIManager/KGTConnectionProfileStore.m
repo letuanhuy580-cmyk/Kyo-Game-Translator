@@ -124,7 +124,7 @@ static NSString * const KGTAIActiveProfileDefaultsKey = @"KGTActiveAIProfileV1";
         }
         return matches;
     }];
-    if (index == NSNotFound) {
+    if (index == (NSUInteger)NSNotFound) {
         [profiles addObject:profile];
     } else {
         profiles[index] = profile;
