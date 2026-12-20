@@ -25,7 +25,7 @@
     UILabel *status = [[UILabel alloc] init];
     status.translatesAutoresizingMaskIntoConstraints = NO;
     status.numberOfLines = 0;
-    status.text = @"Development scaffold\nProvider adapters and game compatibility are not configured yet.";
+    status.text = @"Provider adapters can be configured. In-game capture and game compatibility remain disabled until verified.";
     status.font = [UIFont systemFontOfSize:14.0 weight:UIFontWeightRegular];
     status.textColor = [UIColor colorWithWhite:1.0 alpha:0.72];
 
