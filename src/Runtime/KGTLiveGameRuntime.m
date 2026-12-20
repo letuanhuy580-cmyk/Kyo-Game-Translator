@@ -488,7 +488,7 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
 - (void)startCaptureTimer {
     if (self.captureTimer || !self.scanning) return;
     __weak typeof(self) weakSelf = self;
-    self.captureTimer = [NSTimer scheduledTimerWithTimeInterval:1.25 repeats:YES block:^(NSTimer *timer) {
+    self.captureTimer = [NSTimer scheduledTimerWithTimeInterval:1.25 repeats:YES block:^(__unused NSTimer *timer) {
         [weakSelf captureAndRecognize];
     }];
     [self.captureTimer fire];
@@ -593,7 +593,7 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
                              sourceLanguage:nil
                              targetLanguage:@"vi"
                                        mode:KGTTranslationModeQuick
-                                 completion:^(NSString * _Nullable translatedText, BOOL isFinal, NSError * _Nullable error) {
+                                 completion:^(NSString * _Nullable translatedText, __unused BOOL isFinal, NSError * _Nullable error) {
         typeof(self) strongSelf = weakSelf;
         if (!strongSelf) return;
         strongSelf.translationInFlight = NO;
