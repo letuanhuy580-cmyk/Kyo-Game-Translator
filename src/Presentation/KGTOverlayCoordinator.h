@@ -1,4 +1,5 @@
 #import <UIKit/UIKit.h>
+#import "../Capture/KGTImageTranslationCoordinator.h"
 NS_ASSUME_NONNULL_BEGIN
 FOUNDATION_EXPORT NSString * const KGTOverlayCoordinatorErrorDomain;
 typedef NS_ENUM(NSInteger, KGTOverlayCoordinatorErrorCode) {
@@ -14,5 +15,11 @@ typedef NS_ENUM(NSInteger, KGTOverlayCoordinatorErrorCode) {
 - (void)detach;
 - (void)setTranslatedText:(NSString *)translatedText originalText:(nullable NSString *)originalText;
 - (void)setPanelVisible:(BOOL)visible;
+- (void)translateImage:(UIImage *)image
+    preferredOCRLanguages:(nullable NSArray<NSString *> *)preferredOCRLanguages
+          sourceLanguage:(nullable NSString *)sourceLanguage
+          targetLanguage:(NSString *)targetLanguage
+                    mode:(KGTTranslationMode)mode
+              completion:(KGTImageTranslationUpdateHandler)completion;
 @end
 NS_ASSUME_NONNULL_END
