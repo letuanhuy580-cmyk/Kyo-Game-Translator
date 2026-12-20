@@ -8,7 +8,8 @@ FOUNDATION_EXPORT NSString * const KGTTranslationPipelineErrorDomain;
 typedef NS_ENUM(NSInteger, KGTTranslationPipelineErrorCode) {
     KGTTranslationPipelineErrorInvalidInput = 1,
     KGTTranslationPipelineErrorProviderUnavailable = 2,
-    KGTTranslationPipelineErrorEmptyResponse = 3
+    KGTTranslationPipelineErrorEmptyResponse = 3,
+    KGTTranslationPipelineErrorInputTooLong = 4
 };
 
 @interface KGTTranslationPipeline : NSObject
