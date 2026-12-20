@@ -1,5 +1,5 @@
 #import "KGTDemoHostAppDelegate.h"
-#import "../src/UI/KGTTranslateViewController.h"
+#import "../src/UI/KGTNonJailbreakCaptureViewController.h"
 
 @implementation KGTDemoHostAppDelegate
 
@@ -9,7 +9,7 @@
     (void)launchOptions;
 
     self.window = [[UIWindow alloc] initWithFrame:UIScreen.mainScreen.bounds];
-    KGTTranslateViewController *home = [[KGTTranslateViewController alloc] init];
+    KGTNonJailbreakCaptureViewController *home = [[KGTNonJailbreakCaptureViewController alloc] init];
     UINavigationController *navigation = [[UINavigationController alloc] initWithRootViewController:home];
     navigation.navigationBar.prefersLargeTitles = NO;
     self.window.rootViewController = navigation;
