@@ -154,6 +154,35 @@ class OCRContractTests(unittest.TestCase):
         self.assertIn("image supplied by the caller", self.ocr_header)
 
 
+class OverlayContractTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.panel_h = source("src/UI/KGTFloatingPanelView.h")
+        cls.panel_m = source("src/UI/KGTFloatingPanelView.m")
+        cls.coordinator = source("src/Presentation/KGTOverlayCoordinator.m")
+
+    def test_panel_supports_drag_collapse_and_hide(self):
+        self.assertIn("dragHandleView", self.panel_h)
+        self.assertIn("setCollapsed:", self.panel_h)
+        self.assertIn("toggleCollapsed", self.panel_m)
+        self.assertIn("requestHide", self.panel_m)
+
+    def test_overlay_requires_explicit_host_window_and_uses_same_scene(self):
+        self.assertIn("attachToHostWindow:(UIWindow *)hostWindow", self.coordinator)
+        self.assertIn("initWithWindowScene:hostWindow.windowScene", self.coordinator)
+        self.assertIn("hostWindow.windowLevel+1.0", self.coordinator)
+
+    def test_overlay_supports_drag_resize_and_reopen(self):
+        for expected in ("UIPanGestureRecognizer", "UIPinchGestureRecognizer",
+                         "handlePanelPan:", "handlePanelPinch:", "reopenButton",
+                         "setPanelVisible:"):
+            with self.subTest(expected=expected):
+                self.assertIn(expected, self.coordinator)
+
+    def test_overlay_does_not_steal_key_window(self):
+        self.assertNotIn("makeKeyAndVisible", self.coordinator)
+
+
 class ConsentAndCITests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

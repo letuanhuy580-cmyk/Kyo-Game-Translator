@@ -24,6 +24,7 @@ KyoGameTranslator_FILES = \
 	src/APIManager/KGTConnectionProfileStore.m \
 	src/Providers/KGTHTTPTranslationProvider.m \
 	src/UI/KGTFloatingPanelView.m \
+	src/Presentation/KGTOverlayCoordinator.m \
 	src/UI/KGTAPIManagerViewController.m \
 	src/UI/KGTTranslateViewController.m \
 	src/UI/KGTSettingsViewController.m \
