@@ -18,8 +18,7 @@ static const NSTimeInterval KGTMinimumOCRInterval = 1.0;
 
 - (void)broadcastStartedWithSetupInfo:(NSDictionary<NSString *,NSObject *> *)setupInfo {
     (void)setupInfo;
-    NSURL *containerURL = KGTBroadcastSharedContainerURL();
-    if (!containerURL) {
+    if (!KGTBroadcastSharedContainerURL()) {
         NSError *error = [NSError errorWithDomain:@"com.kyo.gametranslator.broadcast"
                                              code:1
                                          userInfo:@{NSLocalizedDescriptionKey:
@@ -31,12 +30,6 @@ static const NSTimeInterval KGTMinimumOCRInterval = 1.0;
     self.lastOCRTime = 0.0;
     self.lastRecognizedText = @"";
     self.recognitionQueue = dispatch_queue_create("com.kyo.gametranslator.broadcast.vision", DISPATCH_QUEUE_SERIAL);
-    self.recognitionRequest = [[VNRecognizeTextRequest alloc] init];
-    self.recognitionRequest.recognitionLevel = VNRequestTextRecognitionLevelAccurate;
-    self.recognitionRequest.usesLanguageCorrection = YES;
-    if (@available(iOS 16.0, *)) {
-        self.recognitionRequest.automaticallyDetectsLanguage = YES;
-    }
     [self writePayload:@{@"state": @"started",
                          @"sourceText": @"",
                          @"timestamp": @([[NSDate date] timeIntervalSince1970])}];
@@ -62,45 +55,39 @@ static const NSTimeInterval KGTMinimumOCRInterval = 1.0;
 
 - (void)processSampleBuffer:(CMSampleBufferRef)sampleBuffer
                    withType:(RPSampleBufferType)sampleBufferType {
-    if (sampleBufferType != RPSampleBufferTypeVideo || !sampleBuffer) {
-        return;
-    }
+    if (sampleBufferType != RPSampleBufferTypeVideo || !sampleBuffer) return;
 
     NSTimeInterval now = CACurrentMediaTime();
-    if (now - self.lastOCRTime < KGTMinimumOCRInterval) {
-        return;
-    }
+    if (now - self.lastOCRTime < KGTMinimumOCRInterval) return;
     self.lastOCRTime = now;
 
     CVPixelBufferRef pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer);
-    if (!pixelBuffer) {
-        return;
-    }
-
+    if (!pixelBuffer) return;
     size_t frameWidth = CVPixelBufferGetWidth(pixelBuffer);
     size_t frameHeight = CVPixelBufferGetHeight(pixelBuffer);
     CVPixelBufferRetain(pixelBuffer);
+
     dispatch_async(self.recognitionQueue, ^{
         @autoreleasepool {
             VNRecognizeTextRequest *request = [[VNRecognizeTextRequest alloc] init];
             request.recognitionLevel = VNRequestTextRecognitionLevelAccurate;
             request.usesLanguageCorrection = YES;
-            if (@available(iOS 16.0, *)) {
-                request.automaticallyDetectsLanguage = YES;
-            }
+            if (@available(iOS 16.0, *)) request.automaticallyDetectsLanguage = YES;
 
             NSUserDefaults *defaults = [[NSUserDefaults alloc]
                 initWithSuiteName:KGTBroadcastAppGroupIdentifier];
-            NSDictionary *regionValue = [defaults dictionaryForKey:KGTBroadcastScanRegionDefaultsKey];
+            NSDictionary *savedRegion = [defaults dictionaryForKey:KGTBroadcastScanRegionDefaultsKey];
+            // Vision normalized coordinates have their origin at the lower-left.
             CGRect region = CGRectMake(0.05, 0.05, 0.90, 0.40);
-            if ([regionValue isKindOfClass:NSDictionary.class]) {
-                CGFloat x = [regionValue[@"x"] doubleValue];
-                CGFloat y = [regionValue[@"y"] doubleValue];
-                CGFloat width = [regionValue[@"width"] doubleValue];
-                CGFloat height = [regionValue[@"height"] doubleValue];
+            if ([savedRegion isKindOfClass:NSDictionary.class]) {
+                CGFloat x = [savedRegion[@"x"] doubleValue];
+                CGFloat y = [savedRegion[@"y"] doubleValue];
+                CGFloat width = [savedRegion[@"width"] doubleValue];
+                CGFloat height = [savedRegion[@"height"] doubleValue];
                 CGRect candidate = CGRectMake(x, y, width, height);
-                if (isfinite(x) && isfinite(y) && isfinite(width) && isfinite(height) && !CGRectIsEmpty(candidate) &&
-                    candidate.origin.x >= 0.0 && candidate.origin.y >= 0.0 &&
+                BOOL finite = isfinite(x) && isfinite(y) && isfinite(width) && isfinite(height);
+                if (finite && !CGRectIsEmpty(candidate) && x >= 0.0 && y >= 0.0 &&
+                    width > 0.0 && height > 0.0 &&
                     CGRectGetMaxX(candidate) <= 1.0 && CGRectGetMaxY(candidate) <= 1.0) {
                     region = candidate;
                 }
@@ -146,8 +133,10 @@ static const NSTimeInterval KGTMinimumOCRInterval = 1.0;
             }
 
             NSString *recognizedText = [lines componentsJoinedByString:@"\n"];
+            NSString *lastTranslation = [defaults stringForKey:@"KGTBroadcastLastTranslation"] ?: @"";
             if (recognizedText.length == 0 ||
-                [recognizedText isEqualToString:self.lastRecognizedText]) {
+                [recognizedText isEqualToString:self.lastRecognizedText] ||
+                [recognizedText isEqualToString:lastTranslation]) {
                 return;
             }
 
@@ -164,9 +153,7 @@ static const NSTimeInterval KGTMinimumOCRInterval = 1.0;
 - (void)writePayload:(NSDictionary<NSString *, id> *)payload {
     NSURL *containerURL = KGTBroadcastSharedContainerURL();
     if (!containerURL) return;
-
-    NSError *jsonError = nil;
-    NSData *data = [NSJSONSerialization dataWithJSONObject:payload options:0 error:&jsonError];
+    NSData *data = [NSJSONSerialization dataWithJSONObject:payload options:0 error:nil];
     if (!data) return;
 
     NSURL *fileURL = [containerURL URLByAppendingPathComponent:KGTBroadcastLatestOCRFileName];
