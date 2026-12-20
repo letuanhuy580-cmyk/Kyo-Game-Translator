@@ -1,33 +1,35 @@
 # Kyo Game Translator
 
-**Thiết kế:** V1.0 · **Nhánh phát triển:** `dev/theos-scaffold`  
-**Nền tảng:** iOS jailbreak · **Game đầu tiên:** Blue Archive  
-**Đầu ra mục tiêu:** `.dylib` và `.deb`
+Design target: V1.0. Development branch: dev/theos-scaffold.
+Platform: iOS jailbreak. First game target: Blue Archive.
+Release outputs: dylib and deb.
 
-Tweak hỗ trợ dịch văn bản game với Floating Translation Panel, Dialogue Replacement khi tương thích, Quick / AI Context / Hybrid, OCR fallback và nhiều provider/API credentials.
+Kyo Game Translator is a game text translation tweak. The design includes Floating Translation Panel, Dialogue Replacement when compatible, Quick / AI Context / Hybrid, OCR fallback and multiple translation providers/credentials.
 
-## Quyết định sản phẩm
-- Premium Glass UI: navy tối, kính mờ.
-- Hai cách hiển thị: panel nổi và thay text ở presentation layer khi đã kiểm thử.
-- Provider mục tiêu: OpenAI API, Gemini, DeepL, Custom API, Offline engine.
-- BYOK, nhiều credential và connection profile; fallback phải được người dùng cho phép.
-- Ngôn ngữ theo capability thực tế; free quota tùy chính sách provider; offline cần model cục bộ thực sự.
+## Product decisions
+- Premium Glass UI: dark navy and translucent glass.
+- Two display modes: floating panel and presentation-layer text replacement only where tested.
+- Provider targets: OpenAI API, Gemini, DeepL, Custom API and Offline engine.
+- BYOK, multiple credentials and connection profiles; fallback is explicitly user-authorized.
+- Languages are limited to actual provider/model/engine capabilities. Free quotas depend on provider policy. Offline translation requires a real local model.
 
-## Source scaffold hiện tại
-- Theos Makefile, package metadata, rootful/rootless CI.
-- Asynchronous translation pipeline và Quick / AI Context / Hybrid routing service.
-- HTTP adapter cho OpenAI, Gemini, DeepL và Custom HTTPS JSON API.
-- Keychain Credential Vault, provider account store, connection profile store.
-- API Manager UI và manual Translation Studio UI.
-- Premium Glass panel view, Settings screen và Blue Archive fail-closed adapter.
+## Current source scaffold
+- Theos tweak target and PreferenceLoader bundle target.
+- iOS Settings entry opens Translation Studio and Engine / API Manager.
+- Asynchronous translation pipeline and Quick / AI Context / Hybrid routing.
+- HTTP adapters for OpenAI, Gemini, DeepL and Custom HTTPS JSON API.
+- Keychain Credential Vault, provider account store and connection profile store.
+- API Manager UI and manual Translation Studio UI.
+- Premium Glass panel view and Blue Archive fail-closed adapter.
+- GitHub Actions builds rootful/rootless packages and publishes both deb and dylib binaries.
 
-## Giới hạn tích hợp game
-Không thay đổi gameplay, account/server, file game hoặc network protocol; không né anti-cheat/cơ chế bảo vệ. Bundle filter còn là placeholder `com.example.bluearchive`, không phải bundle ID Blue Archive đã xác minh. Entry point hiện inert; actual in-game capture, overlay presentation và Dialogue Replacement chưa được bật.
+## Game integration limits
+Does not modify gameplay, account/server data, game files or network protocol; does not bypass anti-cheat or security controls. The game filter remains the placeholder com.example.bluearchive, not a verified Blue Archive bundle ID. The tweak entry point is inert; actual in-game capture, overlay presentation and Dialogue Replacement are not enabled.
 
-## Bảo mật
-Không commit API key, token, cookie hoặc secret. Credential lưu trong iOS Keychain; metadata/profile lưu riêng không chứa key. Thiết bị jailbreak không phải môi trường bảo vệ tuyệt đối. Xem `SECURITY.md`.
+## Security
+Do not commit API keys, tokens, cookies or secrets. Credentials are stored in iOS Keychain; metadata/profile settings are stored separately without keys. A jailbroken device is not an environment with absolute secret protection. See SECURITY.md.
 
-## Build and testing status
-GitHub Actions đã build thành công gói rootful và rootless cho scaffold đầu tiên. Các module API Manager và Translation Studio đang được mở rộng và phải được build/test lại. Build success không chứng minh runtime tương thích hoặc dịch đúng.
+## Build and test status
+The current source has passed rootful and rootless Theos compilation and produced a GitHub Actions artifact. The Preference Bundle navigation is now included in a new development commit and must pass its own CI build and runtime test. Build success does not prove device compatibility or game integration.
 
-Theo dõi `DEVELOPMENT.md` và `TECHNICAL_SPEC.md` để biết module và giới hạn hiện tại.
+See DEVELOPMENT.md, TECHNICAL_SPEC.md and tests/MANUAL_ACCEPTANCE.md for modules and limitations.
