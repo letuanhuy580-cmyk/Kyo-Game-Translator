@@ -404,13 +404,23 @@ class LiveGameRuntimeTests(unittest.TestCase):
         self.assertIn("setGlassLevel:", self.runtime)
         self.assertIn("UIBlurEffectStyleSystemChromeMaterialDark", self.runtime)
 
-    def test_overlay_exposes_api_manager_and_live_ocr_diagnostics(self):
-        self.assertIn('action:@selector(openAPIManager)', self.runtime)
+    def test_overlay_exposes_menu_api_manager_and_live_ocr_diagnostics(self):
+        self.assertIn('action:@selector(openMainMenu)', self.runtime)
         self.assertIn('KGTAPIManagerViewController', self.runtime)
         self.assertIn('setOCRStatus:', self.runtime)
         self.assertIn('recognizedText:text', self.runtime)
-        self.assertIn('@"Dịch vụ"', self.runtime)
-        self.assertIn('@"Đã tạm dừng quét"', self.runtime)
+        self.assertIn('@"Menu"', self.runtime)
+        self.assertIn('Dịch vụ / API và Model', self.runtime)
+        self.assertIn('Văn bản gần nhất', self.runtime)
+        self.assertIn('Quét lại ngay', self.runtime)
+
+    def test_overlay_root_controller_follows_host_orientation(self):
+        self.assertIn('KGTOverlayRootViewController', self.runtime)
+        self.assertIn('hostController.supportedInterfaceOrientations', self.runtime)
+        self.assertIn('return YES;', self.runtime)
+        self.assertIn('preferredInterfaceOrientationForPresentation', self.runtime)
+        self.assertIn('layoutHandler(self.view.bounds.size)', self.runtime)
+        self.assertIn('runtime.overlayWindow.frame = hostBounds', self.runtime)
 
     def test_runtime_does_not_use_private_capture_or_process_memory_apis(self):
         for forbidden in ("RPScreenRecorder", "CGWindowListCreateImage", "task_for_pid",
