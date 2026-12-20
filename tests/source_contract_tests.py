@@ -251,9 +251,11 @@ class ImageImportUITests(unittest.TestCase):
         self.assertNotIn("UIImageWriteToSavedPhotosAlbum", self.ui)
         self.assertNotIn("writeToFile:", self.ui)
 
-    def test_photos_ui_and_vision_frameworks_are_linked_for_both_targets(self):
-        self.assertIn("KyoGameTranslator_FRAMEWORKS = Foundation UIKit Security Vision PhotosUI", self.makefile)
-        self.assertIn("KyoGameTranslatorPrefs_FRAMEWORKS = Foundation UIKit Security Vision PhotosUI", self.makefile)
+    def test_photos_vision_and_safari_frameworks_are_linked_for_both_targets(self):
+        self.assertIn("KyoGameTranslator_FRAMEWORKS = Foundation UIKit Security Vision PhotosUI SafariServices", self.makefile)
+        self.assertIn("KyoGameTranslatorPrefs_FRAMEWORKS = Foundation UIKit Security Vision PhotosUI SafariServices", self.makefile)
+        self.assertIn("src/UI/KGTFloatingPanelView.m", self.makefile)
+        self.assertIn("src/Presentation/KGTOverlayCoordinator.m", self.makefile)
 
     def test_ocr_coordinator_sources_are_compiled_into_preferences_bundle(self):
         for path in (
@@ -269,32 +271,49 @@ class DemoHostTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.makefile = source("DemoHost/Makefile")
-        cls.home = source("DemoHost/KGTDemoHostHomeViewController.m")
         cls.delegate = source("DemoHost/KGTDemoHostAppDelegate.m")
         cls.info = source("DemoHost/Resources/Info.plist")
+        cls.translator = source("src/UI/KGTTranslateViewController.m")
+        cls.manager = source("src/UI/KGTAPIManagerViewController.m")
         cls.workflow = source(".github/workflows/build.yml")
 
-    def test_demo_host_is_a_separate_ipa_application(self):
+    def test_demo_host_is_a_vietnamese_standalone_ipa(self):
         self.assertIn("PACKAGE_FORMAT = ipa", self.makefile)
         self.assertIn("APPLICATION_NAME = KGTDemoHost", self.makefile)
         self.assertIn("<string>com.kyo.gametranslator.demo</string>", self.info)
         self.assertIn("<string>14.0</string>", self.info)
+        self.assertIn("<string>vi</string>", self.info)
+        self.assertIn("<string>Kyo Dịch Game</string>", self.info)
 
-    def test_demo_host_exposes_manual_translation_api_manager_and_overlay_preview(self):
-        for expected in ("openTranslationStudio", "openAPIManager", "toggleOverlayPreview"):
-            with self.subTest(expected=expected):
-                self.assertIn(expected, self.home)
-        self.assertIn("KGTTranslateViewController", self.home)
-        self.assertIn("KGTAPIManagerViewController", self.home)
-        self.assertIn("KGTOverlayCoordinator", self.home)
+    def test_demo_host_opens_directly_to_simple_vietnamese_translation(self):
+        self.assertIn("KGTTranslateViewController *home", self.delegate)
+        self.assertNotIn("KGTDemoHostHomeViewController", self.delegate)
+        self.assertIn('self.title = @"Dịch nhanh"', self.translator)
+        self.assertIn("targetLanguage:KGTTargetLanguageVietnamese", self.translator)
+        self.assertIn("mode:KGTTranslationModeQuick", self.translator)
+        self.assertIn('@"Dịch ngay"', self.translator)
+        self.assertIn('@"Hiển thị nổi"', self.translator)
+
+    def test_translation_overlay_is_only_attached_to_the_demo_host_window(self):
+        self.assertIn("attachToHostWindow:hostWindow", self.translator)
+        self.assertIn("Bản demo chỉ hiển thị bảng dịch nổi bên trong chính ứng dụng", self.translator)
+        self.assertIn("attachToHostWindow:(UIWindow *)hostWindow", source("src/Presentation/KGTOverlayCoordinator.h"))
+
+    def test_api_key_setup_is_guided_and_quick_profile_is_automatic(self):
+        self.assertIn("SFSafariViewController", self.manager)
+        self.assertIn("https://platform.openai.com/api-keys", self.manager)
+        self.assertIn("https://aistudio.google.com/app/apikey", self.manager)
+        self.assertIn("Tiếp tục nhập key", self.manager)
+        self.assertIn("createProfileForAccount:account role:KGTConnectionProfileRoleQuick", self.manager)
+        self.assertIn("Kyo tự tạo kết nối Dịch nhanh", self.manager)
 
     def test_demo_host_stays_outside_the_game_process(self):
-        for source_text in (self.home, self.delegate):
-            for forbidden in ("%hook", "MSHookFunction", "MSHookMessageEx",
-                              "task_for_pid", "mach_vm_read", "dlopen("):
-                with self.subTest(forbidden=forbidden):
-                    self.assertNotIn(forbidden, source_text)
-        self.assertIn("does not inject into Blue Archive", self.home)
+        for forbidden in ("%hook", "MSHookFunction", "MSHookMessageEx",
+                          "task_for_pid", "mach_vm_read", "dlopen("):
+            with self.subTest(forbidden=forbidden):
+                self.assertNotIn(forbidden, self.delegate)
+                self.assertNotIn(forbidden, self.translator)
+        self.assertIn("Chưa đọc trực tiếp màn hình Blue Archive", self.translator)
 
     def test_demo_host_build_is_packaged_and_structure_verified_in_ci(self):
         self.assertIn("make -C DemoHost clean package FINALPACKAGE=1", self.workflow)
@@ -313,9 +332,9 @@ class ConsentAndCITests(unittest.TestCase):
         cls.workflow = source(".github/workflows/build.yml")
 
     def test_connection_test_requires_explicit_confirmation(self):
-        for text in ("Test provider connection?", "Send test request", "Cancel",
+        for text in ("Kiểm tra kết nối?", "Gửi yêu cầu thử", "Huỷ",
                      'translateText:@"Hello"', 'sourceLanguage:@"en"',
-                     'targetLanguage:@"vi"', "may use API quota"):
+                     'targetLanguage:@"vi"', "phát sinh phí"):
             with self.subTest(text=text):
                 self.assertIn(text, self.manager)
 
