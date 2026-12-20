@@ -155,13 +155,16 @@ static NSString * const KGTProviderOffline = @"offline";
     request.HTTPBody=[NSJSONSerialization dataWithJSONObject:body options:0 error:&serializationError];
     if(!request.HTTPBody || serializationError){completion(nil,serializationError ?: [self errorWithCode:14 description:@"Could not encode provider request."]);return;}
 
-    __weak typeof(self) weakSelf=self;
+    // Keep the provider (and its NSURLSession) alive until this request finishes.
+    // A weak capture here allowed short-lived callers such as the API connection
+    // test to release the provider immediately, turning a valid request into
+    // NSURLErrorCancelled (-999).
+    KGTHTTPTranslationProvider *retainedProvider = self;
     NSURLSessionDataTask *task=[self.session dataTaskWithRequest:request completionHandler:^(NSData *data,NSURLResponse *response,NSError *networkError){
-        __strong typeof(weakSelf) self=weakSelf;
-        if(!self){completion(nil,[NSError errorWithDomain:NSURLErrorDomain code:NSURLErrorCancelled userInfo:nil]);return;}
+        KGTHTTPTranslationProvider *strongSelf = retainedProvider;
         if(networkError){completion(nil,networkError);return;}
         NSHTTPURLResponse *http=(NSHTTPURLResponse *)response;
-        if(![http isKindOfClass:NSHTTPURLResponse.class]){completion(nil,[self errorWithCode:15 description:@"Provider returned an invalid HTTP response."]);return;}
+        if(![http isKindOfClass:NSHTTPURLResponse.class]){completion(nil,[strongSelf errorWithCode:15 description:@"Provider returned an invalid HTTP response."]);return;}
         id payload=nil; NSError *parseError=nil;
         if(data.length>0) payload=[NSJSONSerialization JSONObjectWithData:data options:NSJSONReadingFragmentsAllowed error:&parseError];
         if(http.statusCode<200 || http.statusCode>=300){
@@ -175,12 +178,12 @@ static NSString * const KGTProviderOffline = @"offline";
             }
             NSString *safe=message.length>0?message:[NSString stringWithFormat:@"Provider request failed with HTTP %ld.",(long)http.statusCode];
             if(apiKey.length>0 && [safe containsString:apiKey]) safe=[safe stringByReplacingOccurrencesOfString:apiKey withString:@"[redacted]"];
-            completion(nil,[self errorWithCode:http.statusCode description:safe]);return;
+            completion(nil,[strongSelf errorWithCode:http.statusCode description:safe]);return;
         }
-        if(![payload isKindOfClass:NSDictionary.class]){completion(nil,parseError ?: [self errorWithCode:16 description:@"Provider response was not valid JSON."]);return;}
-        NSString *translated=[self extractTranslationFromPayload:payload provider:provider];
+        if(![payload isKindOfClass:NSDictionary.class]){completion(nil,parseError ?: [strongSelf errorWithCode:16 description:@"Provider response was not valid JSON."]);return;}
+        NSString *translated=[strongSelf extractTranslationFromPayload:payload provider:provider];
         translated=[translated stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
-        if(translated.length==0){completion(nil,[self errorWithCode:17 description:@"Provider response did not contain a translation."]);return;}
+        if(translated.length==0){completion(nil,[strongSelf errorWithCode:17 description:@"Provider response did not contain a translation."]);return;}
         completion(translated,nil);
     }];
     [task resume];
