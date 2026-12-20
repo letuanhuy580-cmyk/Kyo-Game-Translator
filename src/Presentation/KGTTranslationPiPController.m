@@ -15,7 +15,6 @@ static const size_t KGTPiPFrameHeight = 360;
 @property (nonatomic, copy) NSString *translationText;
 @property (nonatomic) BOOL playbackPaused;
 @property (nonatomic, weak) UIView *previewView;
-@property (nonatomic) CMTimebaseRef displayTimebase;
 @end
 
 @implementation KGTTranslationPiPController
@@ -33,12 +32,6 @@ static const size_t KGTPiPFrameHeight = 360;
     return self;
 }
 
-- (void)dealloc {
-    if (_displayTimebase) {
-        CFRelease(_displayTimebase);
-        _displayTimebase = NULL;
-    }
-}
 
 - (BOOL)isPictureInPictureActive {
     return self.pictureInPictureController.isPictureInPictureActive;
