@@ -1,5 +1,4 @@
 #import <UIKit/UIKit.h>
-#import <AVFoundation/AVFoundation.h>
 #import <math.h>
 #import "../Capture/KGTVisionOCRAdapter.h"
 #import "../Capture/KGTRecognizedText.h"
@@ -12,6 +11,8 @@
 @interface KGTLiveRegionFrameView : UIView
 @property (nonatomic, copy) NSString *caption;
 @property (nonatomic) BOOL showsEditingChrome;
+@property (nonatomic, strong) UIView *topLeftHandle;
+@property (nonatomic, strong) UIView *bottomRightHandle;
 @end
 
 @implementation KGTLiveRegionFrameView
@@ -24,13 +25,43 @@
         self.userInteractionEnabled = YES;
         _showsEditingChrome = YES;
         _caption = @"";
+        self.clipsToBounds = NO;
         self.accessibilityLabel = @"Editable translation region";
+        _topLeftHandle = [self newCornerHandle];
+        _bottomRightHandle = [self newCornerHandle];
+        [self addSubview:_topLeftHandle];
+        [self addSubview:_bottomRightHandle];
     }
     return self;
 }
 
+- (UIView *)newCornerHandle {
+    UIView *handle = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 22, 22)];
+    handle.backgroundColor = [UIColor colorWithRed:0.10 green:0.48 blue:0.78 alpha:0.98];
+    handle.layer.cornerRadius = 11.0;
+    handle.layer.borderWidth = 2.0;
+    handle.layer.borderColor = UIColor.whiteColor.CGColor;
+    handle.accessibilityLabel = @"Resize frame corner";
+    handle.isAccessibilityElement = YES;
+    return handle;
+}
+
+- (void)layoutSubviews {
+    [super layoutSubviews];
+    self.topLeftHandle.frame = CGRectMake(1, 1, 22, 22);
+    self.bottomRightHandle.frame = CGRectMake(MAX(0, self.bounds.size.width - 23),
+                                               MAX(0, self.bounds.size.height - 23), 22, 22);
+}
+
+- (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event {
+    UIView *hit = [super hitTest:point withEvent:event];
+    return hit == self ? nil : hit;
+}
+
 - (void)setShowsEditingChrome:(BOOL)value {
     _showsEditingChrome = value;
+    self.topLeftHandle.hidden = !value;
+    self.bottomRightHandle.hidden = !value;
     [self setNeedsDisplay];
 }
 
@@ -91,6 +122,8 @@
 @property (nonatomic, strong) UIVisualEffectView *glassView;
 @property (nonatomic, strong) UILabel *sourceLabel;
 @property (nonatomic, strong) UILabel *translationLabel;
+@property (nonatomic, strong) UIView *topLeftHandle;
+@property (nonatomic, strong) UIView *bottomRightHandle;
 @property (nonatomic) BOOL showsEditingChrome;
 - (void)setOCRStatus:(NSString *)status recognizedText:(NSString *)text;
 - (void)setTranslation:(NSString *)text;
@@ -117,7 +150,9 @@
 
         _sourceLabel = [[UILabel alloc] initWithFrame:CGRectZero];
         _sourceLabel.translatesAutoresizingMaskIntoConstraints = NO;
-        _sourceLabel.text = @"OCR · Đang chờ văn bản trong vùng quét";
+        _sourceLabel.text = @"";
+        _sourceLabel.hidden = YES;
+        _sourceLabel.userInteractionEnabled = NO;
         _sourceLabel.textColor = [UIColor colorWithWhite:1 alpha:0.78];
         _sourceLabel.font = [UIFont systemFontOfSize:10.5 weight:UIFontWeightMedium];
         _sourceLabel.textAlignment = NSTextAlignmentLeft;
@@ -136,6 +171,19 @@
         _translationLabel.lineBreakMode = NSLineBreakByWordWrapping;
         _translationLabel.shadowColor = [UIColor colorWithWhite:0 alpha:0.5];
         _translationLabel.shadowOffset = CGSizeMake(0, 1);
+        _translationLabel.userInteractionEnabled = NO;
+        _glassView.userInteractionEnabled = NO;
+
+        _topLeftHandle = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 22, 22)];
+        _bottomRightHandle = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 22, 22)];
+        for (UIView *handle in @[_topLeftHandle, _bottomRightHandle]) {
+            handle.backgroundColor = [UIColor colorWithRed:0.10 green:0.48 blue:0.78 alpha:0.98];
+            handle.layer.cornerRadius = 11.0;
+            handle.layer.borderWidth = 2.0;
+            handle.layer.borderColor = UIColor.whiteColor.CGColor;
+            handle.accessibilityLabel = @"Resize translation frame corner";
+            handle.isAccessibilityElement = YES;
+        }
 
         UIStackView *contentStack = [[UIStackView alloc] initWithArrangedSubviews:@[_sourceLabel, _translationLabel]];
         contentStack.translatesAutoresizingMaskIntoConstraints = NO;
@@ -153,17 +201,29 @@
         ]];
         _glassView.alpha = 0.86;
         self.layer.cornerRadius = 13;
-        self.clipsToBounds = YES;
+        self.clipsToBounds = NO;
+        [self addSubview:_topLeftHandle];
+        [self addSubview:_bottomRightHandle];
     }
     return self;
 }
 
+- (void)layoutSubviews {
+    [super layoutSubviews];
+    self.topLeftHandle.frame = CGRectMake(1, 1, 22, 22);
+    self.bottomRightHandle.frame = CGRectMake(MAX(0, self.bounds.size.width - 23),
+                                               MAX(0, self.bounds.size.height - 23), 22, 22);
+}
+
+- (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event {
+    UIView *hit = [super hitTest:point withEvent:event];
+    return hit == self ? nil : hit;
+}
+
 - (void)setOCRStatus:(NSString *)status recognizedText:(NSString *)text {
-    NSString *safeStatus = status.length > 0 ? status : @"Đang chờ văn bản trong vùng quét";
-    NSString *safeText = [text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
-    self.sourceLabel.text = safeText.length > 0
-        ? [NSString stringWithFormat:@"OCR · %@\n%@", safeStatus, safeText]
-        : [NSString stringWithFormat:@"OCR · %@", safeStatus];
+    (void)status;
+    (void)text;
+    // OCR diagnostics belong in the Menu, never over the game scene.
 }
 
 - (void)setTranslation:(NSString *)text {
@@ -177,6 +237,8 @@
 
 - (void)setShowsEditingChrome:(BOOL)value {
     _showsEditingChrome = value;
+    self.topLeftHandle.hidden = !value;
+    self.bottomRightHandle.hidden = !value;
     [self setNeedsDisplay];
 }
 
@@ -255,12 +317,10 @@
     UIView *hit = [super hitTest:point withEvent:event];
     if (hit == self) return nil;
 
-    if (self.touchLocked && self.lockedTouchRegion && !self.lockedTouchRegion.hidden &&
-        CGRectContainsPoint(self.lockedTouchRegion.frame, point)) {
-        // Consume touches over the translated text so they cannot activate
-        // game controls underneath. All other points pass through to the game.
-        return self.lockedTouchRegion;
-    }
+    // The toolbar is transparent to game touches except its actual controls.
+    // The region views expose only their two corner handles to hit-testing.
+    if (self.superview == nil && hit == nil) return nil;
+    if (self.touchLocked) return hit;
     return hit;
 }
 
@@ -278,24 +338,25 @@
 @property (nonatomic, strong) UIVisualEffectView *toolbar;
 @property (nonatomic, strong) UIButton *lockButton;
 @property (nonatomic, strong) UIButton *scanButton;
-@property (nonatomic, strong) UIButton *speechButton;
 @property (nonatomic, strong) UIButton *glassButton;
 @property (nonatomic, strong) UIButton *menuButton;
 @property (nonatomic, strong) UIButton *unlockBubble;
 @property (nonatomic, strong) KGTVisionOCRAdapter *ocrAdapter;
 @property (nonatomic, strong) KGTTranslationService *translationService;
-@property (nonatomic, strong) AVSpeechSynthesizer *speechSynthesizer;
 @property (nonatomic, strong) NSTimer *captureTimer;
 @property (nonatomic) CGRect scanNormalizedRect;
 @property (nonatomic) CGRect translationNormalizedRect;
 @property (nonatomic) BOOL locked;
 @property (nonatomic) BOOL scanning;
-@property (nonatomic) BOOL autoRead;
 @property (nonatomic) BOOL ocrInFlight;
 @property (nonatomic) BOOL translationInFlight;
 @property (nonatomic) NSUInteger glassLevel;
 @property (nonatomic, copy) NSString *lastRecognizedText;
 @property (nonatomic, copy) NSString *pendingText;
+@property (nonatomic, copy) NSString *ocrStatusText;
+@property (nonatomic, copy) NSString *lastTranslationText;
+@property (nonatomic, copy) NSString *lastTranslationError;
+@property (nonatomic) KGTTranslationMode translationMode;
 @end
 
 @implementation KGTLiveGameRuntime
@@ -312,11 +373,14 @@
     if (self) {
         _ocrAdapter = [[KGTVisionOCRAdapter alloc] init];
         _translationService = [[KGTTranslationService alloc] init];
-        _speechSynthesizer = [[AVSpeechSynthesizer alloc] init];
         _scanNormalizedRect = CGRectMake(0.12, 0.28, 0.76, 0.18);
         _translationNormalizedRect = _scanNormalizedRect;
         _lastRecognizedText = @"";
         _pendingText = @"";
+        _ocrStatusText = @"Đang khởi tạo bộ quét";
+        _lastTranslationText = @"";
+        _lastTranslationError = @"";
+        _translationMode = KGTTranslationModeQuick;
         _scanning = YES;
     }
     return self;
@@ -375,7 +439,7 @@
     KGTLiveRegionFrameView *scan = [[KGTLiveRegionFrameView alloc] initWithFrame:CGRectZero];
     scan.caption = @"1  VÙNG QUÉT  •  KÉO / BÓP ĐỂ CHỈNH";
     scan.layer.cornerRadius = 8;
-    scan.clipsToBounds = YES;
+    scan.clipsToBounds = NO;
     [self.rootView addSubview:scan];
     self.scanFrame = scan;
 
@@ -383,19 +447,10 @@
     [self.rootView addSubview:translation];
     self.translationFrame = translation;
 
-    UIPanGestureRecognizer *scanPan = [[UIPanGestureRecognizer alloc] initWithTarget:self action:@selector(handleRegionPan:)];
-    UIPinchGestureRecognizer *scanPinch = [[UIPinchGestureRecognizer alloc] initWithTarget:self action:@selector(handleRegionPinch:)];
-    scanPan.delegate = self;
-    scanPinch.delegate = self;
-    [scan addGestureRecognizer:scanPan];
-    [scan addGestureRecognizer:scanPinch];
-
-    UIPanGestureRecognizer *translationPan = [[UIPanGestureRecognizer alloc] initWithTarget:self action:@selector(handleRegionPan:)];
-    UIPinchGestureRecognizer *translationPinch = [[UIPinchGestureRecognizer alloc] initWithTarget:self action:@selector(handleRegionPinch:)];
-    translationPan.delegate = self;
-    translationPinch.delegate = self;
-    [translation addGestureRecognizer:translationPan];
-    [translation addGestureRecognizer:translationPinch];
+    [self installResizeGestureOnHandle:scan.topLeftHandle corner:1];
+    [self installResizeGestureOnHandle:scan.bottomRightHandle corner:2];
+    [self installResizeGestureOnHandle:translation.topLeftHandle corner:1];
+    [self installResizeGestureOnHandle:translation.bottomRightHandle corner:2];
 
     UIVisualEffectView *bar = [[UIVisualEffectView alloc] initWithEffect:
         [UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemMaterialDark]];
@@ -418,14 +473,12 @@
         [stack.bottomAnchor constraintEqualToAnchor:bar.contentView.bottomAnchor constant:-3]
     ]];
 
-    self.lockButton = [self toolbarButtonWithTitle:@"Khóa" action:@selector(toggleLock)];
+    self.lockButton = [self toolbarButtonWithTitle:@"Khóa khung" action:@selector(toggleLock)];
     self.scanButton = [self toolbarButtonWithTitle:@"Quét: Bật" action:@selector(toggleScanning)];
-    self.speechButton = [self toolbarButtonWithTitle:@"Đọc: Tắt" action:@selector(toggleSpeech)];
     self.glassButton = [self toolbarButtonWithTitle:@"Kính: 86%" action:@selector(cycleGlass)];
     self.menuButton = [self toolbarButtonWithTitle:@"Menu" action:@selector(openMainMenu)];
     [stack addArrangedSubview:self.lockButton];
     [stack addArrangedSubview:self.scanButton];
-    [stack addArrangedSubview:self.speechButton];
     [stack addArrangedSubview:self.glassButton];
     [stack addArrangedSubview:self.menuButton];
 
@@ -466,7 +519,7 @@
                                              self.translationNormalizedRect.origin.y * bounds.size.height,
                                              self.translationNormalizedRect.size.width * bounds.size.width,
                                              self.translationNormalizedRect.size.height * bounds.size.height);
-    CGFloat barWidth = MIN(520.0, MAX(330.0, bounds.size.width - 20.0));
+    CGFloat barWidth = MIN(480.0, MAX(270.0, bounds.size.width - 20.0));
     CGFloat barHeight = 46.0;
     self.toolbar.frame = CGRectMake((bounds.size.width - barWidth) / 2.0,
                                     MAX(8.0, self.rootView.safeAreaInsets.top + 7.0),
@@ -492,38 +545,44 @@
     return frame;
 }
 
-- (void)handleRegionPan:(UIPanGestureRecognizer *)gesture {
-    if (self.locked || !gesture.view) return;
-    CGPoint delta = [gesture translationInView:self.rootView];
-    CGRect frame = gesture.view.frame;
-    frame.origin.x += delta.x;
-    frame.origin.y += delta.y;
-    gesture.view.frame = [self clampedFrame:frame];
-    [gesture setTranslation:CGPointZero inView:self.rootView];
-
-    if (gesture.view == self.scanFrame) {
-        self.scanNormalizedRect = [self normalizedRectForFrame:gesture.view.frame];
-    } else if (gesture.view == self.translationFrame) {
-        self.translationNormalizedRect = [self normalizedRectForFrame:gesture.view.frame];
-    }
+- (void)installResizeGestureOnHandle:(UIView *)handle corner:(NSInteger)corner {
+    if (!handle) return;
+    handle.tag = corner;
+    UIPanGestureRecognizer *pan = [[UIPanGestureRecognizer alloc] initWithTarget:self action:@selector(handleCornerResize:)];
+    pan.cancelsTouchesInView = NO;
+    pan.delegate = self;
+    [handle addGestureRecognizer:pan];
 }
 
-- (void)handleRegionPinch:(UIPinchGestureRecognizer *)gesture {
-    if (self.locked || !gesture.view) return;
-    if (gesture.state == UIGestureRecognizerStateChanged) {
-        CGRect frame = gesture.view.frame;
-        CGPoint center = CGPointMake(CGRectGetMidX(frame), CGRectGetMidY(frame));
-        frame.size.width *= gesture.scale;
-        frame.size.height *= gesture.scale;
-        frame.origin.x = center.x - frame.size.width / 2.0;
-        frame.origin.y = center.y - frame.size.height / 2.0;
-        gesture.view.frame = [self clampedFrame:frame];
-        gesture.scale = 1.0;
-        if (gesture.view == self.scanFrame) {
-            self.scanNormalizedRect = [self normalizedRectForFrame:gesture.view.frame];
-        } else if (gesture.view == self.translationFrame) {
-            self.translationNormalizedRect = [self normalizedRectForFrame:gesture.view.frame];
-        }
+- (void)handleCornerResize:(UIPanGestureRecognizer *)gesture {
+    if (self.locked || !gesture.view.superview) return;
+    UIView *frameView = gesture.view.superview;
+    CGPoint delta = [gesture translationInView:self.rootView];
+    CGRect frame = frameView.frame;
+    CGFloat minWidth = 88.0;
+    CGFloat minHeight = 52.0;
+
+    if (gesture.view.tag == 1) {
+        CGFloat right = CGRectGetMaxX(frame);
+        CGFloat bottom = CGRectGetMaxY(frame);
+        CGFloat newX = MIN(right - minWidth, MAX(0.0, frame.origin.x + delta.x));
+        CGFloat newY = MIN(bottom - minHeight, MAX(0.0, frame.origin.y + delta.y));
+        frame.origin.x = newX;
+        frame.origin.y = newY;
+        frame.size.width = right - newX;
+        frame.size.height = bottom - newY;
+    } else {
+        frame.size.width = MAX(minWidth, frame.size.width + delta.x);
+        frame.size.height = MAX(minHeight, frame.size.height + delta.y);
+    }
+
+    frameView.frame = [self clampedFrame:frame];
+    [gesture setTranslation:CGPointZero inView:self.rootView];
+
+    if (frameView == self.scanFrame) {
+        self.scanNormalizedRect = [self normalizedRectForFrame:frameView.frame];
+    } else if (frameView == self.translationFrame) {
+        self.translationNormalizedRect = [self normalizedRectForFrame:frameView.frame];
     }
 }
 
@@ -534,14 +593,15 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
 
 - (void)setLocked:(BOOL)locked {
     _locked = locked;
-    self.rootView.touchLocked = locked;
-    self.rootView.lockedTouchRegion = self.translationFrame;
+    // Lock controls frame editing only. It never blocks gameplay touches.
+    self.rootView.touchLocked = NO;
+    self.rootView.lockedTouchRegion = nil;
     self.scanFrame.hidden = locked;
     self.scanFrame.showsEditingChrome = !locked;
     self.translationFrame.showsEditingChrome = !locked;
     self.toolbar.hidden = locked;
     self.unlockBubble.hidden = !locked;
-    [self.lockButton setTitle:locked ? @"Mở khóa" : @"Khóa" forState:UIControlStateNormal];
+    [self.lockButton setTitle:locked ? @"Mở khung" : @"Khóa khung" forState:UIControlStateNormal];
 }
 
 - (void)toggleLock {
@@ -585,10 +645,17 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
     NSString *recognized = self.lastRecognizedText.length > 0
         ? self.lastRecognizedText
         : @"Chưa nhận được chữ trong vùng quét.";
-    if (recognized.length > 420) {
-        recognized = [[recognized substringToIndex:420] stringByAppendingString:@"…"];
-    }
-    NSString *message = [NSString stringWithFormat:@"Trạng thái OCR: %@\n\nVăn bản gần nhất:\n%@", scanState, recognized];
+    NSString *translated = self.lastTranslationText.length > 0
+        ? self.lastTranslationText : @"Chưa có bản dịch.";
+    NSString *modeName = self.translationMode == KGTTranslationModeAIContext
+        ? @"AI ngữ cảnh" : (self.translationMode == KGTTranslationModeHybrid ? @"Kết hợp" : @"Dịch nhanh");
+    if (recognized.length > 320) recognized = [[recognized substringToIndex:320] stringByAppendingString:@"…"];
+    if (translated.length > 220) translated = [[translated substringToIndex:220] stringByAppendingString:@"…"];
+    NSString *errorText = self.lastTranslationError.length > 0
+        ? [NSString stringWithFormat:@"\n\nLỗi dịch: %@", self.lastTranslationError] : @"";
+    NSString *message = [NSString stringWithFormat:
+        @"Quét: %@\nTrạng thái OCR: %@\nChế độ dịch: %@\n\nOCR gần nhất:\n%@\n\nBản dịch gần nhất:\n%@%@",
+        scanState, self.ocrStatusText ?: @"Đang chờ", modeName, recognized, translated, errorText];
     UIAlertController *menu = [UIAlertController alertControllerWithTitle:@"KYO GAME TRANSLATOR"
                                                                   message:message
                                                            preferredStyle:UIAlertControllerStyleActionSheet];
@@ -597,6 +664,11 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
                                              style:UIAlertActionStyleDefault
                                            handler:^(__unused UIAlertAction *action) {
         [weakSelf openAPIManager];
+    }]];
+    [menu addAction:[UIAlertAction actionWithTitle:[NSString stringWithFormat:@"Chế độ dịch · %@", modeName]
+                                             style:UIAlertActionStyleDefault
+                                           handler:^(__unused UIAlertAction *action) {
+        [weakSelf showTranslationModePicker];
     }]];
     [menu addAction:[UIAlertAction actionWithTitle:self.scanning ? @"Tạm dừng quét" : @"Tiếp tục quét"
                                              style:UIAlertActionStyleDefault
@@ -628,19 +700,40 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
     [self.scanButton setTitle:self.scanning ? @"Quét: Bật" : @"Quét: Dừng" forState:UIControlStateNormal];
     if (self.scanning) {
         self.lastRecognizedText = @"";
-        [self.translationFrame setOCRStatus:@"Đang khởi động quét…" recognizedText:nil];
+        [self updateOCRStatus:@"Đang khởi động quét…"];
         [self startCaptureTimer];
     } else {
         [self.captureTimer invalidate];
         self.captureTimer = nil;
-        [self.translationFrame setOCRStatus:@"Đã tạm dừng quét" recognizedText:self.lastRecognizedText];
+        [self updateOCRStatus:@"Đã tạm dừng quét"];
     }
 }
 
-- (void)toggleSpeech {
-    self.autoRead = !self.autoRead;
-    [self.speechButton setTitle:self.autoRead ? @"Đọc: Bật" : @"Đọc: Tắt" forState:UIControlStateNormal];
-    if (!self.autoRead) [self.speechSynthesizer stopSpeakingAtBoundary:AVSpeechBoundaryImmediate];
+- (void)updateOCRStatus:(NSString *)status {
+    self.ocrStatusText = status.length > 0 ? [status copy] : @"Đang chờ";
+}
+
+- (void)showTranslationModePicker {
+    UIAlertController *picker = [UIAlertController alertControllerWithTitle:@"Chế độ dịch"
+                                                                      message:@"Dịch nhanh dùng cấu hình Quick; AI ngữ cảnh và Kết hợp cần cấu hình AI trong Dịch vụ / API."
+                                                               preferredStyle:UIAlertControllerStyleActionSheet];
+    NSArray<NSDictionary<NSString *, id> *> *items = @[
+        @{@ "title": @"Dịch nhanh", @ "mode": @(KGTTranslationModeQuick)},
+        @{@ "title": @"AI ngữ cảnh", @ "mode": @(KGTTranslationModeAIContext)},
+        @{@ "title": @"Kết hợp", @ "mode": @(KGTTranslationModeHybrid)}
+    ];
+    __weak typeof(self) weakSelf = self;
+    for (NSDictionary *item in items) {
+        [picker addAction:[UIAlertAction actionWithTitle:item[@"title"] style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
+            weakSelf.translationMode = [item[@"mode"] integerValue];
+            weakSelf.lastTranslationError = @"";
+            [weakSelf updateOCRStatus:[NSString stringWithFormat:@"Đã chọn chế độ %@", item[@"title"]]];
+        }]];
+    }
+    [picker addAction:[UIAlertAction actionWithTitle:@"Huỷ" style:UIAlertActionStyleCancel handler:nil]];
+    picker.popoverPresentationController.sourceView = self.menuButton;
+    picker.popoverPresentationController.sourceRect = self.menuButton.bounds;
+    [self.rootController presentViewController:picker animated:YES completion:nil];
 }
 
 - (void)cycleGlass {
@@ -693,13 +786,13 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
 - (void)captureAndRecognize {
     if (!self.scanning || self.ocrInFlight || !self.hostWindow ||
         UIApplication.sharedApplication.applicationState != UIApplicationStateActive) return;
-    [self.translationFrame setOCRStatus:@"Đang quét vùng đã chọn…" recognizedText:self.lastRecognizedText];
+    [self updateOCRStatus:@"Đang quét vùng đã chọn…"];
 
     // Snapshot the original game window, not the higher-level overlay window.
     // This prevents the translated text from being fed back into the OCR loop.
     UIImage *snapshot = [self snapshotOfHostWindow];
     if (!snapshot) {
-        [self.translationFrame setOCRStatus:@"Không lấy được khung hình từ cửa sổ game" recognizedText:self.lastRecognizedText];
+        [self updateOCRStatus:@"Không lấy được khung hình từ cửa sổ game"];
         return;
     }
 
@@ -717,7 +810,7 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
         if (!strongSelf) return;
         strongSelf.ocrInFlight = NO;
         if (error) {
-            [strongSelf.translationFrame setOCRStatus:error.localizedDescription ?: @"Vision OCR gặp lỗi" recognizedText:strongSelf.lastRecognizedText];
+            [strongSelf updateOCRStatus:error.localizedDescription ?: @"Vision OCR gặp lỗi"];
             return;
         }
 
@@ -740,15 +833,15 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
         NSString *text = [lines componentsJoinedByString:@"\n"];
         if (text.length == 0) {
             strongSelf.lastRecognizedText = @"";
-            [strongSelf.translationFrame setOCRStatus:@"Chưa phát hiện chữ trong vùng quét" recognizedText:nil];
+            [strongSelf updateOCRStatus:@"Chưa phát hiện chữ trong vùng quét"];
             return;
         }
         if ([text isEqualToString:strongSelf.lastRecognizedText]) {
-            [strongSelf.translationFrame setOCRStatus:@"Đang hoạt động · nội dung chưa thay đổi" recognizedText:text];
+            [strongSelf updateOCRStatus:@"Đang hoạt động · nội dung chưa thay đổi"];
             return;
         }
         strongSelf.lastRecognizedText = text;
-        [strongSelf.translationFrame setOCRStatus:@"Đã nhận chữ · đang dịch…" recognizedText:text];
+        [strongSelf updateOCRStatus:@"Đã nhận chữ · đang dịch…"];
         [strongSelf translateChangedText:text];
     }];
 }
@@ -765,7 +858,7 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
     [self.translationService translateText:text
                              sourceLanguage:nil
                              targetLanguage:@"vi"
-                                       mode:KGTTranslationModeQuick
+                                       mode:self.translationMode
                                  completion:^(NSString * _Nullable translatedText, __unused BOOL isFinal, NSError * _Nullable error) {
         typeof(self) strongSelf = weakSelf;
         if (!strongSelf) return;
@@ -774,17 +867,11 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
         if ([text isEqualToString:strongSelf.lastRecognizedText]) {
             if (translatedText.length > 0) {
                 [strongSelf.translationFrame setTranslation:translatedText];
-                if (strongSelf.autoRead) {
-                    AVSpeechUtterance *utterance = [[AVSpeechUtterance alloc] initWithString:translatedText];
-                    utterance.voice = [AVSpeechSynthesisVoice voiceWithLanguage:@"vi-VN"];
-                    utterance.rate = AVSpeechUtteranceDefaultSpeechRate;
-                    [strongSelf.speechSynthesizer stopSpeakingAtBoundary:AVSpeechBoundaryImmediate];
-                    [strongSelf.speechSynthesizer speakUtterance:utterance];
-                }
+                strongSelf.lastTranslationText = [translatedText copy];
+                strongSelf.lastTranslationError = @"";
             } else {
-                [strongSelf.translationFrame setOCRStatus:
-                    [NSString stringWithFormat:@"OCR đã chạy · Dịch chưa thành công: %@", error.localizedDescription ?: @"Kiểm tra cấu hình dịch vụ"]
-                    recognizedText:text];
+                strongSelf.lastTranslationError = error.localizedDescription ?: @"Kiểm tra cấu hình dịch vụ";
+                [strongSelf updateOCRStatus:@"OCR đã chạy · Dịch chưa thành công; mở Menu để xem lỗi"];
             }
         }
 
@@ -801,7 +888,6 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
 - (void)detach {
     [self.captureTimer invalidate];
     self.captureTimer = nil;
-    [self.speechSynthesizer stopSpeakingAtBoundary:AVSpeechBoundaryImmediate];
     self.overlayWindow.hidden = YES;
     self.overlayWindow.rootViewController = nil;
     self.overlayWindow = nil;
