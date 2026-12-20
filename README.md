@@ -20,7 +20,7 @@ Kyo Game Translator is a game text translation tweak. The design includes Floati
 - HTTP adapters for OpenAI, Gemini, DeepL and Custom HTTPS JSON API.
 - Keychain Credential Vault, provider account store and connection profile store.
 - API Manager supports multiple provider credentials/profiles and a confirm-before-send connection test; Translation Studio supports manual text testing.
-- Vision OCR adapter processes caller-supplied images in memory and returns text, confidence and normalized bounds.
+- Translation Studio imports user-selected images through the iOS photo picker and routes in-memory Vision OCR results into Quick / AI Context / Hybrid; results include confidence and normalized bounds.
 - Draggable, pinch-resizable, collapsible Premium Glass panel and explicit host-window overlay coordinator.
 - Blue Archive adapter remains fail-closed; the tweak entry point is still inert.
 - GitHub Actions builds rootful/rootless packages and publishes both deb and dylib binaries.

@@ -38,6 +38,10 @@ This checklist is for a test device/build only. It does not claim the app/game i
 
 ## OCR and floating overlay
 
+- [ ] Open Translation Studio, choose “Import image / screenshot for OCR”, select a text-containing image with the iOS photo picker, and verify the picker can be cancelled without starting OCR.
+- [ ] Verify recognized text is copied into Source Text, the result appears in Translation, and low OCR confidence is clearly flagged for review.
+- [ ] Verify the selected image is processed in memory and is not saved or re-shared by the tweak.
+
 - [ ] Supply a user-selected or explicitly acquired image to the Vision OCR adapter; verify recognized text, confidence and normalized bounding boxes.
 - [ ] Test supported preferred languages on iOS 15+ and verify the adapter remains usable on the rootful iOS 14 deployment target without the language-capability query.
 - [ ] Verify OCR runs off the main thread and completion returns on the main thread.

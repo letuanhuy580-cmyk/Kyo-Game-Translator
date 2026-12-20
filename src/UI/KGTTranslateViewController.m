@@ -1,14 +1,18 @@
 #import "KGTTranslateViewController.h"
 #import "../Core/KGTTranslationService.h"
 #import "../Core/KGTTranslationProvider.h"
+#import <PhotosUI/PhotosUI.h>
+#import "../Capture/KGTImageTranslationCoordinator.h"
 
-@interface KGTTranslateViewController () <UITextViewDelegate>
+@interface KGTTranslateViewController () <UITextViewDelegate, PHPickerViewControllerDelegate>
 @property (nonatomic, strong) KGTTranslationService *translationService;
+@property (nonatomic, strong) KGTImageTranslationCoordinator *imageTranslationCoordinator;
 @property (nonatomic, strong) UITextView *inputTextView;
 @property (nonatomic, strong) UITextView *outputTextView;
 @property (nonatomic, strong) UITextField *targetLanguageField;
 @property (nonatomic, strong) UISegmentedControl *modeControl;
 @property (nonatomic, strong) UIButton *translateButton;
+@property (nonatomic, strong) UIButton *ocrImageButton;
 @property (nonatomic, strong) UILabel *statusLabel;
 @end
 
@@ -20,6 +24,7 @@
     self.title = @"Translation Studio";
     self.view.backgroundColor = [UIColor colorWithRed:0.025 green:0.045 blue:0.075 alpha:1.0];
     self.translationService = [[KGTTranslationService alloc] init];
+    self.imageTranslationCoordinator = [[KGTImageTranslationCoordinator alloc] init];
 
     UIScrollView *scrollView = [[UIScrollView alloc] init];
     scrollView.translatesAutoresizingMaskIntoConstraints = NO;
@@ -91,6 +96,19 @@
     [self.modeControl setTitleTextAttributes:attributes forState:UIControlStateSelected];
     [stack addArrangedSubview:self.modeControl];
 
+    self.ocrImageButton = [UIButton buttonWithType:UIButtonTypeSystem];
+    self.ocrImageButton.translatesAutoresizingMaskIntoConstraints = NO;
+    self.ocrImageButton.backgroundColor = [UIColor colorWithWhite:1.0 alpha:0.09];
+    self.ocrImageButton.layer.cornerRadius = 11.0;
+    self.ocrImageButton.layer.borderWidth = 1.0;
+    self.ocrImageButton.layer.borderColor = [UIColor colorWithWhite:1.0 alpha:0.14].CGColor;
+    [self.ocrImageButton setTitle:@"Import image / screenshot for OCR" forState:UIControlStateNormal];
+    [self.ocrImageButton setTitleColor:[UIColor colorWithRed:0.65 green:0.84 blue:1.0 alpha:1.0] forState:UIControlStateNormal];
+    self.ocrImageButton.titleLabel.font = [UIFont systemFontOfSize:13.0 weight:UIFontWeightSemibold];
+    [self.ocrImageButton addTarget:self action:@selector(importImageForOCR) forControlEvents:UIControlEventTouchUpInside];
+    [stack addArrangedSubview:self.ocrImageButton];
+    [self.ocrImageButton.heightAnchor constraintGreaterThanOrEqualToConstant:44.0].active = YES;
+
     self.translateButton = [UIButton buttonWithType:UIButtonTypeSystem];
     self.translateButton.translatesAutoresizingMaskIntoConstraints = NO;
     self.translateButton.backgroundColor = [UIColor colorWithRed:0.19 green:0.42 blue:0.68 alpha:0.95];
@@ -130,6 +148,107 @@
     [stack addArrangedSubview:copyButton];
 }
 
+- (KGTTranslationMode)selectedTranslationMode {
+    if (self.modeControl.selectedSegmentIndex == 1) {
+        return KGTTranslationModeAIContext;
+    }
+    if (self.modeControl.selectedSegmentIndex == 2) {
+        return KGTTranslationModeHybrid;
+    }
+    return KGTTranslationModeQuick;
+}
+
+- (void)importImageForOCR {
+    PHPickerConfiguration *configuration = [[PHPickerConfiguration alloc] init];
+    configuration.filter = PHPickerFilter.imagesFilter;
+    configuration.selectionLimit = 1;
+
+    PHPickerViewController *picker = [[PHPickerViewController alloc] initWithConfiguration:configuration];
+    picker.delegate = self;
+    [self presentViewController:picker animated:YES completion:nil];
+}
+
+- (void)picker:(PHPickerViewController *)picker didFinishPicking:(NSArray<PHPickerResult *> *)results {
+    [picker dismissViewControllerAnimated:YES completion:nil];
+    if (results.count == 0) {
+        return;
+    }
+
+    NSString *target = [self.targetLanguageField.text stringByTrimmingCharactersInSet:
+        NSCharacterSet.whitespaceAndNewlineCharacterSet];
+    if (target.length == 0) {
+        self.statusLabel.text = @"Enter a target language before importing an image.";
+        return;
+    }
+
+    NSItemProvider *itemProvider = results.firstObject.itemProvider;
+    if (![itemProvider canLoadObjectOfClass:UIImage.class]) {
+        self.statusLabel.text = @"The selected item is not a supported image.";
+        return;
+    }
+
+    self.ocrImageButton.enabled = NO;
+    self.translateButton.enabled = NO;
+    self.statusLabel.text = @"Loading image for OCR…";
+
+    __weak typeof(self) weakSelf = self;
+    [itemProvider loadObjectOfClass:UIImage.class completionHandler:^(id<NSItemProviderReading> object,
+                                                                      NSError * _Nullable error) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            __strong typeof(weakSelf) self = weakSelf;
+            if (!self) {
+                return;
+            }
+
+            UIImage *image = [object isKindOfClass:UIImage.class] ? (UIImage *)object : nil;
+            if (error || !image) {
+                self.statusLabel.text = error.localizedDescription ?: @"Could not load the selected image.";
+                self.ocrImageButton.enabled = YES;
+                self.translateButton.enabled = YES;
+                return;
+            }
+
+            self.statusLabel.text = @"Recognizing text and translating…";
+            [self.imageTranslationCoordinator translateImage:image
+                                         preferredOCRLanguages:nil
+                                               sourceLanguage:nil
+                                               targetLanguage:target
+                                                         mode:[self selectedTranslationMode]
+                                                   completion:^(NSString * _Nullable recognizedText,
+                                                                NSString * _Nullable translatedText,
+                                                                CGFloat averageOCRConfidence,
+                                                                BOOL needsReview,
+                                                                BOOL isFinal,
+                                                                NSError * _Nullable translationError) {
+                if (recognizedText.length > 0) {
+                    self.inputTextView.text = recognizedText;
+                }
+                if (translatedText.length > 0) {
+                    self.outputTextView.text = translatedText;
+                }
+
+                if (translationError) {
+                    self.statusLabel.text = [NSString stringWithFormat:@"OCR %.0f%% · %@",
+                        averageOCRConfidence * 100.0, translationError.localizedDescription];
+                } else if (isFinal) {
+                    self.statusLabel.text = [NSString stringWithFormat:@"OCR %.0f%% · %@",
+                        averageOCRConfidence * 100.0,
+                        needsReview ? @"Review recognized text for possible corrections." : @"Image translation complete."];
+                } else {
+                    self.statusLabel.text = [NSString stringWithFormat:@"OCR %.0f%% · Quick result ready; refining…",
+                        averageOCRConfidence * 100.0];
+                }
+
+                if (isFinal) {
+                    self.ocrImageButton.enabled = YES;
+                    self.translateButton.enabled = YES;
+                    self.translateButton.alpha = 1.0;
+                }
+            }];
+        });
+    }];
+}
+
 - (UILabel *)sectionLabel:(NSString *)text {
     UILabel *label = [[UILabel alloc] init];
     label.text = text;
@@ -148,12 +267,7 @@
         return;
     }
 
-    KGTTranslationMode mode = KGTTranslationModeQuick;
-    if (self.modeControl.selectedSegmentIndex == 1) {
-        mode = KGTTranslationModeAIContext;
-    } else if (self.modeControl.selectedSegmentIndex == 2) {
-        mode = KGTTranslationModeHybrid;
-    }
+    KGTTranslationMode mode = [self selectedTranslationMode];
 
     self.translateButton.enabled = NO;
     self.translateButton.alpha = 0.55;

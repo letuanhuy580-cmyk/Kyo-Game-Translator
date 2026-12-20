@@ -230,6 +230,32 @@ class OverlayContractTests(unittest.TestCase):
 
 
 
+class ImageImportUITests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.ui = source("src/UI/KGTTranslateViewController.m")
+        cls.makefile = source("Makefile")
+
+    def test_image_import_uses_system_photo_picker(self):
+        self.assertIn("PHPickerViewController", self.ui)
+        self.assertIn("PHPickerFilter.imagesFilter", self.ui)
+        self.assertIn("loadObjectOfClass:UIImage.class", self.ui)
+
+    def test_image_import_routes_to_ocr_translation_coordinator(self):
+        self.assertIn("KGTImageTranslationCoordinator", self.ui)
+        self.assertIn("translateImage:image", self.ui)
+        self.assertIn("averageOCRConfidence", self.ui)
+        self.assertIn("needsReview", self.ui)
+
+    def test_photo_picker_does_not_save_the_selected_image(self):
+        self.assertNotIn("UIImageWriteToSavedPhotosAlbum", self.ui)
+        self.assertNotIn("writeToFile:", self.ui)
+
+    def test_photos_ui_framework_is_linked_for_both_targets(self):
+        self.assertIn("KyoGameTranslator_FRAMEWORKS = Foundation UIKit Security Vision PhotosUI", self.makefile)
+        self.assertIn("KyoGameTranslatorPrefs_FRAMEWORKS = Foundation UIKit Security PhotosUI", self.makefile)
+
+
 class ConsentAndCITests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

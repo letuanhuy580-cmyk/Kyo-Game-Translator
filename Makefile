@@ -32,7 +32,7 @@ KyoGameTranslator_FILES = \
 	src/GameAdapters/BlueArchive/KGTBlueArchiveAdapter.m
 
 KyoGameTranslator_CFLAGS = -fobjc-arc -Wall -Wextra
-KyoGameTranslator_FRAMEWORKS = Foundation UIKit Security Vision
+KyoGameTranslator_FRAMEWORKS = Foundation UIKit Security Vision PhotosUI
 KyoGameTranslator_PRIVATE_FRAMEWORKS =
 KyoGameTranslator_LIBRARIES =
 
@@ -52,7 +52,7 @@ KyoGameTranslatorPrefs_FILES = \
 	src/UI/KGTAPIManagerViewController.m \
 	src/UI/KGTTranslateViewController.m
 KyoGameTranslatorPrefs_CFLAGS = -fobjc-arc -Wall -Wextra
-KyoGameTranslatorPrefs_FRAMEWORKS = Foundation UIKit Security
+KyoGameTranslatorPrefs_FRAMEWORKS = Foundation UIKit Security PhotosUI
 KyoGameTranslatorPrefs_PRIVATE_FRAMEWORKS = Preferences
 KyoGameTranslatorPrefs_INSTALL_PATH = /Library/PreferenceBundles
 KyoGameTranslatorPrefs_RESOURCE_DIRS = Preferences/Resources

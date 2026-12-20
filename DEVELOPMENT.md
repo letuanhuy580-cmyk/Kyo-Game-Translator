@@ -29,6 +29,7 @@ GitHub Actions builds both schemes. The artifact contains rootful and rootless D
 - API Manager supports multiple credentials, edit, delete, Quick and AI Context profiles, and explicit active profile selection.
 - API Manager includes a confirm-before-send connection test using a fixed `Hello` → Vietnamese request; the confirmation warns that provider quota or billing may be used.
 - Translation Studio supports manual text tests using Quick, AI Context and two-stage Hybrid routing.
+- Translation Studio can import a user-selected image through PHPicker and send it through the in-memory Vision OCR → translation coordinator.
 - Premium Glass floating panel view with drag, collapse, hide/reopen and pinch-to-resize controls.
 - Overlay coordinator that attaches to an explicitly supplied host `UIWindow`; it does not search for or inject into other processes.
 - Apple Vision OCR adapter for caller-supplied `UIImage` buffers; returns recognized text, confidence and normalized bounding boxes without persisting images.
@@ -54,7 +55,7 @@ The tweak entry point is inert: it performs no hooks, process inspection, memory
 
 - Runtime access to the Preference Bundle has not been tested on a jailbroken device.
 - Blue Archive adapter is not yet providing a host window to the overlay coordinator; in-game overlay runtime has not been verified.
-- Actual screen/text acquisition from Blue Archive. The Vision OCR engine is implemented for caller-supplied images, but no screenshot/capture source is wired.
+- Automatic screen/text acquisition from Blue Archive. The Vision OCR engine is implemented for caller-selected images via Translation Studio, but no game screenshot/capture source is wired.
 - Offline translation model.
 - Provider capability discovery, quota-aware policy and full runtime unit/integration tests. CI source-contract tests are present but do not replace live tests.
 - Live verification of the new provider connection-test action using user-owned credentials.
