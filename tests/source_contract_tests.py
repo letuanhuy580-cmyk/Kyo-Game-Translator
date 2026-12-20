@@ -156,6 +156,33 @@ class OCRContractTests(unittest.TestCase):
         self.assertIn("image supplied by the caller", self.ocr_header)
 
 
+class ImageTranslationCoordinatorTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.header = source("src/Capture/KGTImageTranslationCoordinator.h")
+        cls.impl = source("src/Capture/KGTImageTranslationCoordinator.m")
+
+    def test_ocr_output_is_sorted_by_reading_order(self):
+        self.assertIn("readingOrderForResults", self.impl)
+        self.assertIn("CGRectGetMidY", self.impl)
+        self.assertIn("CGRectGetMinX", self.impl)
+
+    def test_low_confidence_is_flagged_before_provider_call(self):
+        low = self.impl.index("averageConfidence < KGTImageOCRMinimumConfidence")
+        provider = self.impl.index("[self.translationService translateText:")
+        self.assertLess(low, provider)
+        self.assertIn("needsReview", self.impl)
+
+    def test_pipeline_connects_ocr_to_translation_modes(self):
+        self.assertIn("KGTVisionOCRAdapter", self.impl)
+        self.assertIn("KGTTranslationService", self.impl)
+        self.assertIn("KGTTranslationMode mode", self.header)
+
+    def test_hybrid_update_contract_exposes_final_state(self):
+        self.assertIn("BOOL isFinal", self.header)
+        self.assertIn("completion:^(NSString * _Nullable translatedText", self.impl)
+
+
 class OverlayContractTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
