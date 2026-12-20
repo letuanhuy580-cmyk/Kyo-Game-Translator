@@ -23,6 +23,7 @@ KyoGameTranslator_FILES = \
 	src/Providers/KGTHTTPTranslationProvider.m \
 	src/UI/KGTFloatingPanelView.m \
 	src/UI/KGTAPIManagerViewController.m \
+	src/UI/KGTTranslateViewController.m \
 	src/UI/KGTSettingsViewController.m \
 	src/GameAdapters/BlueArchive/KGTBlueArchiveAdapter.m
 
