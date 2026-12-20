@@ -24,7 +24,7 @@
     <true/>
     <key>MinimumOSVersion</key>
     <string>14.0</string>
-    <key>NSPhotoLibraryUsageDescription</key>
+    <key>UIBackgroundModes</key>\n    <array>\n        <string>audio</string>\n    </array>\n    <key>NSPhotoLibraryUsageDescription</key>
     <string>Kyo chỉ đọc ảnh anh chủ động chọn để nhận diện văn bản.</string>
     <key>UIApplicationSupportsIndirectInputEvents</key>
     <true/>
