@@ -1,0 +1,52 @@
+name: Theos Build
+
+on:
+  push:
+    branches:
+      - dev/theos-scaffold
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Install build dependencies and Theos
+        shell: bash
+        run: |
+          set -euo pipefail
+          brew install ldid xz dpkg
+          git clone --recursive https://github.com/theos/theos.git "$RUNNER_TEMP/theos"
+          git clone https://github.com/theos/sdks.git "$RUNNER_TEMP/theos/sdks"
+          echo "THEOS=$RUNNER_TEMP/theos" >> "$GITHUB_ENV"
+
+      - name: Build rootful package
+        shell: bash
+        run: |
+          set -euo pipefail
+          make clean package FINALPACKAGE=1
+          mkdir -p artifacts/rootful
+          cp packages/*.deb artifacts/rootful/
+
+      - name: Build rootless package
+        shell: bash
+        run: |
+          set -euo pipefail
+          make clean
+          rm -f packages/*.deb
+          make package FINALPACKAGE=1 THEOS_PACKAGE_SCHEME=rootless
+          mkdir -p artifacts/rootless
+          cp packages/*.deb artifacts/rootless/
+
+      - name: Upload Debian packages
+        uses: actions/upload-artifact@v7
+        with:
+          name: kyo-game-translator-deb
+          path: artifacts/**/*.deb
+          if-no-files-found: error
+          retention-days: 14
