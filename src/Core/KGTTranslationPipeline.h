@@ -25,6 +25,13 @@ typedef NS_ENUM(NSInteger, KGTTranslationPipelineErrorCode) {
           completion:(void (^)(NSString * _Nullable translatedText,
                                NSError * _Nullable error))completion;
 
+- (void)refineText:(NSString *)text
+  quickTranslation:(NSString *)quickTranslation
+    sourceLanguage:(nullable NSString *)sourceLanguage
+    targetLanguage:(NSString *)targetLanguage
+        completion:(void (^)(NSString * _Nullable refinedText,
+                             NSError * _Nullable error))completion;
+
 @end
 
 NS_ASSUME_NONNULL_END
