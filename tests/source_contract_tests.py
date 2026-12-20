@@ -285,14 +285,16 @@ class DemoHostTests(unittest.TestCase):
         self.assertIn("<string>vi</string>", self.info)
         self.assertIn("<string>Kyo Dịch Game</string>", self.info)
 
-    def test_demo_host_opens_directly_to_simple_vietnamese_translation(self):
-        self.assertIn("KGTTranslateViewController *home", self.delegate)
+    def test_demo_host_opens_directly_to_non_jailbreak_live_capture(self):
+        self.assertIn("KGTNonJailbreakCaptureViewController *home", self.delegate)
         self.assertNotIn("KGTDemoHostHomeViewController", self.delegate)
-        self.assertIn('self.title = @"Dịch nhanh"', self.translator)
-        self.assertIn("targetLanguage:KGTTargetLanguageVietnamese", self.translator)
-        self.assertIn("mode:KGTTranslationModeQuick", self.translator)
-        self.assertIn('@"Dịch ngay"', self.translator)
-        self.assertIn('@"Hiển thị nổi"', self.translator)
+        live_ui = source("src/UI/KGTNonJailbreakCaptureViewController.m")
+        self.assertIn('self.title = @"Kyo · Quét game"', live_ui)
+        self.assertIn("RPSystemBroadcastPickerView", live_ui)
+        self.assertIn('targetLanguage:@"vi"', live_ui)
+        self.assertIn("KGTTranslationModeQuick", live_ui)
+        self.assertIn("KGTTranslationPiPController", live_ui)
+        self.assertIn("scanRegionChanged", live_ui)
 
     def test_translation_overlay_is_only_attached_to_the_demo_host_window(self):
         self.assertIn("attachToHostWindow:hostWindow", self.translator)
