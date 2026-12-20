@@ -9,6 +9,10 @@ FOUNDATION_EXPORT NSString * const KGTConnectionProfileStoreErrorDomain;
 
 - (NSArray<KGTConnectionProfile *> *)allProfiles;
 - (NSArray<KGTConnectionProfile *> *)profilesForRole:(KGTConnectionProfileRole)role;
+- (nullable KGTConnectionProfile *)activeProfileForRole:(KGTConnectionProfileRole)role;
+- (BOOL)setActiveProfileIdentifier:(NSString *)profileIdentifier
+                            forRole:(KGTConnectionProfileRole)role
+                              error:(NSError * _Nullable * _Nullable)error;
 - (nullable KGTConnectionProfile *)profileWithIdentifier:(NSString *)profileIdentifier;
 - (BOOL)saveProfile:(KGTConnectionProfile *)profile error:(NSError * _Nullable * _Nullable)error;
 - (BOOL)deleteProfileWithIdentifier:(NSString *)profileIdentifier error:(NSError * _Nullable * _Nullable)error;
