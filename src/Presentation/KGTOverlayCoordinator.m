@@ -1,5 +1,6 @@
 #import "KGTOverlayCoordinator.h"
 #import "../UI/KGTFloatingPanelView.h"
+#import "../Capture/KGTImageTranslationCoordinator.h"
 
 NSString * const KGTOverlayCoordinatorErrorDomain=@"com.kyo.gametranslator.overlay";
 @interface KGTOverlayCoordinator ()
@@ -11,6 +12,7 @@ NSString * const KGTOverlayCoordinatorErrorDomain=@"com.kyo.gametranslator.overl
 @property (nonatomic,strong,nullable) NSLayoutConstraint *panelWidth;
 @property (nonatomic,weak,nullable) UIWindow *hostWindow;
 @property (nonatomic) CGFloat startingWidth;
+@property (nonatomic,strong) KGTImageTranslationCoordinator *imageTranslationCoordinator;
 @end
 @implementation KGTOverlayCoordinator
 - (BOOL)isAttached { return self.overlayWindow!=nil && !self.overlayWindow.hidden; }
@@ -91,6 +93,60 @@ NSString * const KGTOverlayCoordinatorErrorDomain=@"com.kyo.gametranslator.overl
     if(!NSThread.isMainThread){dispatch_async(dispatch_get_main_queue(),^{[self setTranslatedText:translatedText originalText:originalText];});return;}
     [self.panelView setTranslatedText:translatedText originalText:originalText];
 }
+- (void)translateImage:(UIImage *)image
+    preferredOCRLanguages:(NSArray<NSString *> *)preferredOCRLanguages
+          sourceLanguage:(NSString *)sourceLanguage
+          targetLanguage:(NSString *)targetLanguage
+                    mode:(KGTTranslationMode)mode
+              completion:(KGTImageTranslationUpdateHandler)completion {
+    if (!NSThread.isMainThread) {
+        UIImage *retainedImage = image;
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [self translateImage:retainedImage
+           preferredOCRLanguages:preferredOCRLanguages
+                 sourceLanguage:sourceLanguage
+                 targetLanguage:targetLanguage
+                           mode:mode
+                     completion:completion];
+        });
+        return;
+    }
+
+    if (!self.isAttached || !self.panelView) {
+        NSError *error = [self errorWithCode:KGTOverlayCoordinatorErrorMissingHostWindow
+                                     message:@"Attach the overlay to a verified host window before translating an image."];
+        if (completion) {
+            completion(nil, nil, 0.0, YES, YES, error);
+        }
+        return;
+    }
+
+    if (!self.imageTranslationCoordinator) {
+        self.imageTranslationCoordinator = [[KGTImageTranslationCoordinator alloc] init];
+    }
+
+    [self.imageTranslationCoordinator translateImage:image
+                                preferredOCRLanguages:preferredOCRLanguages
+                                      sourceLanguage:sourceLanguage
+                                      targetLanguage:targetLanguage
+                                                mode:mode
+                                          completion:^(NSString * _Nullable recognizedText,
+                                                       NSString * _Nullable translatedText,
+                                                       CGFloat averageOCRConfidence,
+                                                       BOOL needsReview,
+                                                       BOOL isFinal,
+                                                       NSError * _Nullable error) {
+        NSString *displayText = translatedText.length > 0 ? translatedText :
+            (error.localizedDescription ?: @"");
+        [self.panelView setTranslatedText:displayText originalText:recognizedText];
+        [self setPanelVisible:YES];
+        if (completion) {
+            completion(recognizedText, translatedText, averageOCRConfidence,
+                       needsReview, isFinal, error);
+        }
+    }];
+}
+
 - (void)setPanelVisible:(BOOL)visible {
     if(!NSThread.isMainThread){dispatch_async(dispatch_get_main_queue(),^{[self setPanelVisible:visible];});return;}
     self.panelView.hidden=!visible; self.reopenButton.hidden=visible;
