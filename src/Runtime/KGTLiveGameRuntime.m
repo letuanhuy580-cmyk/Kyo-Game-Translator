@@ -1,5 +1,6 @@
 #import <UIKit/UIKit.h>
 #import <AVFoundation/AVFoundation.h>
+#import <math.h>
 #import "../Capture/KGTVisionOCRAdapter.h"
 #import "../Capture/KGTRecognizedText.h"
 #import "../Core/KGTTranslationService.h"
