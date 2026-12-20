@@ -21,11 +21,13 @@ KGTDemoHost_FILES = \
 	../src/APIManager/KGTConnectionProfileStore.m \
 	../src/Providers/KGTHTTPTranslationProvider.m \
 	../src/UI/KGTTranslateViewController.m \
+	../src/UI/KGTNonJailbreakCaptureViewController.m \
+	../src/Presentation/KGTTranslationPiPController.m \
 	../src/UI/KGTAPIManagerViewController.m \
 	../src/UI/KGTFloatingPanelView.m \
 	../src/Presentation/KGTOverlayCoordinator.m
 
-KGTDemoHost_FRAMEWORKS = Foundation UIKit Security Vision PhotosUI SafariServices
+KGTDemoHost_FRAMEWORKS = Foundation UIKit Security Vision PhotosUI SafariServices AVKit AVFoundation ReplayKit CoreMedia CoreVideo CoreImage
 KGTDemoHost_CFLAGS = -fobjc-arc -Wall -Wextra
 KGTDemoHost_RESOURCE_DIRS = Resources
 
