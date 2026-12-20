@@ -110,8 +110,10 @@ static NSString * const KGTProviderOffline = @"offline";
         KGTConnectionProfile *profile = profiles[indexPath.row];
         NSString *role = profile.role == KGTConnectionProfileRoleQuick ? @"Quick" : @"AI Context";
         cell.textLabel.text = profile.profileIdentifier;
-        cell.detailTextLabel.text = [NSString stringWithFormat:@"%@ · %@ · %@",
-            role, profile.providerIdentifier, profile.modelIdentifier];
+        KGTConnectionProfile *activeProfile = [self.profileStore activeProfileForRole:profile.role];
+        BOOL isActive = [activeProfile.profileIdentifier isEqualToString:profile.profileIdentifier];
+        cell.detailTextLabel.text = [NSString stringWithFormat:@"%@ · %@ · %@%@",
+            role, profile.providerIdentifier, profile.modelIdentifier, isActive ? @" · ACTIVE" : @""];
         cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
         return cell;
     }
@@ -377,6 +379,21 @@ static NSString * const KGTProviderOffline = @"offline";
     UIAlertController *actions = [UIAlertController alertControllerWithTitle:@"Connection profile"
                                                                       message:[NSString stringWithFormat:@"%@ · %@", profile.providerIdentifier, profile.modelIdentifier]
                                                                preferredStyle:UIAlertControllerStyleActionSheet];
+    KGTConnectionProfile *activeProfile = [self.profileStore activeProfileForRole:profile.role];
+    if (![activeProfile.profileIdentifier isEqualToString:profile.profileIdentifier] && profile.isEnabled) {
+        [actions addAction:[UIAlertAction actionWithTitle:@"Set as active for this role"
+                                                    style:UIAlertActionStyleDefault
+                                                  handler:^(__unused UIAlertAction *action) {
+            NSError *error = nil;
+            if (![self.profileStore setActiveProfileIdentifier:profile.profileIdentifier
+                                                        forRole:profile.role
+                                                          error:&error]) {
+                [self showMessage:@"Could not select profile" message:error.localizedDescription ?: @"Profile selection failed."];
+                return;
+            }
+            [self.tableView reloadData];
+        }]];
+    }
     NSString *toggleTitle = profile.isEnabled ? @"Disable profile" : @"Enable profile";
     [actions addAction:[UIAlertAction actionWithTitle:toggleTitle
                                                 style:UIAlertActionStyleDefault
