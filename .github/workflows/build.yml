@@ -38,7 +38,15 @@ jobs:
           set -euo pipefail
           make clean package FINALPACKAGE=1
           mkdir -p artifacts/rootful
-          cp packages/*.deb artifacts/rootful/
+          package="$(find packages -maxdepth 1 -type f -name '*.deb' -print -quit)"
+          test -n "$package"
+          cp "$package" artifacts/rootful/
+          extract_dir="$RUNNER_TEMP/kgt-rootful-extract"
+          mkdir -p "$extract_dir"
+          dpkg-deb -x "$package" "$extract_dir"
+          dylib="$(find "$extract_dir" -type f -name 'KyoGameTranslator.dylib' -print -quit)"
+          test -n "$dylib"
+          cp "$dylib" artifacts/rootful/KyoGameTranslator.dylib
 
       - name: Build rootless package
         shell: bash
@@ -48,12 +56,22 @@ jobs:
           rm -f packages/*.deb
           make package FINALPACKAGE=1 THEOS_PACKAGE_SCHEME=rootless
           mkdir -p artifacts/rootless
-          cp packages/*.deb artifacts/rootless/
+          package="$(find packages -maxdepth 1 -type f -name '*.deb' -print -quit)"
+          test -n "$package"
+          cp "$package" artifacts/rootless/
+          extract_dir="$RUNNER_TEMP/kgt-rootless-extract"
+          mkdir -p "$extract_dir"
+          dpkg-deb -x "$package" "$extract_dir"
+          dylib="$(find "$extract_dir" -type f -name 'KyoGameTranslator.dylib' -print -quit)"
+          test -n "$dylib"
+          cp "$dylib" artifacts/rootless/KyoGameTranslator.dylib
 
       - name: Upload Debian packages
         uses: actions/upload-artifact@v7
         with:
           name: kyo-game-translator-deb
-          path: artifacts/**/*.deb
+          path: |
+            artifacts/**/*.deb
+            artifacts/**/*.dylib
           if-no-files-found: error
           retention-days: 14
