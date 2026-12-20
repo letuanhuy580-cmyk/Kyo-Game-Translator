@@ -1,0 +1,69 @@
+name: Kyo Non-Jailbreak Build
+
+on:
+  push:
+    branches:
+      - dev/non-jailbreak-replaykit-pip
+    paths:
+      - "DemoHost/**"
+      - "NonJailbreak/**"
+      - "src/**"
+      - "tests/**"
+      - "scripts/build_non_jb_ipa.sh"
+      - ".github/workflows/non-jb-build.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: kyo-non-jb-\${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 35
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Run source contract tests
+        run: |
+          python3 tests/source_contract_tests.py
+          python3 tests/nonjb_contract_tests.py
+
+      - name: Install Theos and iOS SDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          brew install ldid xz dpkg
+          for attempt in 1 2 3; do
+            rm -rf "$RUNNER_TEMP/theos" "$RUNNER_TEMP/theos-sdks"
+            if git clone --depth 1 --recursive --shallow-submodules https://github.com/theos/theos.git "$RUNNER_TEMP/theos" &&
+               git clone --depth 1 https://github.com/theos/sdks.git "$RUNNER_TEMP/theos-sdks"; then
+              break
+            fi
+            if [ "$attempt" = "3" ]; then
+              echo "Unable to install Theos toolchain after three attempts." >&2
+              exit 1
+            fi
+            sleep $((attempt * 5))
+          done
+          mkdir -p "$RUNNER_TEMP/theos/sdks"
+          cp -R "$RUNNER_TEMP/theos-sdks/." "$RUNNER_TEMP/theos/sdks/"
+          echo "THEOS=$RUNNER_TEMP/theos" >> "$GITHUB_ENV"
+
+      - name: Build non-jailbreak IPA with embedded Broadcast Extension
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash scripts/build_non_jb_ipa.sh "$RUNNER_TEMP/non-jb-artifacts"
+
+      - name: Upload non-jailbreak IPA
+        uses: actions/upload-artifact@v7
+        with:
+          name: kyo-game-translator-non-jb-ipa
+          path: \${{ runner.temp }}/non-jb-artifacts/Kyo-Game-Translator-NonJB.ipa
+          if-no-files-found: error
+          retention-days: 14
