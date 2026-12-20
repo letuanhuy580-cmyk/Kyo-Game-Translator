@@ -12,6 +12,7 @@ permissions:
 jobs:
   build:
     runs-on: macos-15
+    timeout-minutes: 30
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -22,7 +23,7 @@ jobs:
           set -euo pipefail
           brew install ldid xz dpkg
           git clone --recursive https://github.com/theos/theos.git "$RUNNER_TEMP/theos"
-          git clone https://github.com/theos/sdks.git "$RUNNER_TEMP/theos-sdks"
+          git clone --depth 1 https://github.com/theos/sdks.git "$RUNNER_TEMP/theos-sdks"
           mkdir -p "$RUNNER_TEMP/theos/sdks"
           cp -R "$RUNNER_TEMP/theos-sdks/." "$RUNNER_TEMP/theos/sdks/"
           echo "THEOS=$RUNNER_TEMP/theos" >> "$GITHUB_ENV"
