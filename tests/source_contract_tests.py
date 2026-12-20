@@ -403,6 +403,14 @@ class LiveGameRuntimeTests(unittest.TestCase):
         self.assertIn("setGlassLevel:", self.runtime)
         self.assertIn("UIBlurEffectStyleSystemChromeMaterialDark", self.runtime)
 
+    def test_overlay_exposes_api_manager_and_live_ocr_diagnostics(self):
+        self.assertIn('action:@selector(openAPIManager)', self.runtime)
+        self.assertIn('KGTAPIManagerViewController', self.runtime)
+        self.assertIn('setOCRStatus:', self.runtime)
+        self.assertIn('recognizedText:text', self.runtime)
+        self.assertIn('@"Dịch vụ"', self.runtime)
+        self.assertIn('@"Đã tạm dừng quét"', self.runtime)
+
     def test_runtime_does_not_use_private_capture_or_process_memory_apis(self):
         for forbidden in ("RPScreenRecorder", "CGWindowListCreateImage", "task_for_pid",
                           "mach_vm_read", "mach_vm_write", "MSHookFunction", "dlopen("):
