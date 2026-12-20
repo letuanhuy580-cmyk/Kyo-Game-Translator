@@ -314,7 +314,8 @@ class DemoHostTests(unittest.TestCase):
         self.assertIn("https://aistudio.google.com/app/apikey", self.manager)
         self.assertIn("Tiếp tục nhập key", self.manager)
         self.assertIn("createProfileForAccount:account role:KGTConnectionProfileRoleQuick", self.manager)
-        self.assertIn("Kyo tự tạo kết nối Dịch nhanh", self.manager)
+        self.assertIn("nhiều API key", self.manager)
+        self.assertIn('initWithTitle:@"Thêm API"', self.manager)
 
     def test_demo_host_stays_outside_the_game_process(self):
         for forbidden in ("%hook", "MSHookFunction", "MSHookMessageEx",
