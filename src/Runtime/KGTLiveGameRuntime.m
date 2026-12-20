@@ -511,10 +511,12 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
     [self.scanButton setTitle:self.scanning ? @"Quét: Bật" : @"Quét: Dừng" forState:UIControlStateNormal];
     if (self.scanning) {
         self.lastRecognizedText = @"";
+        [self.translationFrame setOCRStatus:@"Đang khởi động quét…" recognizedText:nil];
         [self startCaptureTimer];
     } else {
         [self.captureTimer invalidate];
         self.captureTimer = nil;
+        [self.translationFrame setOCRStatus:@"Đã tạm dừng quét" recognizedText:self.lastRecognizedText];
     }
 }
 
