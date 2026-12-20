@@ -124,6 +124,36 @@ class RoutingContractTests(unittest.TestCase):
     def test_pipeline_completes_on_main_queue(self):
         self.assertIn("dispatch_get_main_queue()", self.pipeline)
 
+class OCRContractTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.ocr = source("src/Capture/KGTVisionOCRAdapter.m")
+        cls.ocr_header = source("src/Capture/KGTVisionOCRAdapter.h")
+        cls.result = source("src/Capture/KGTRecognizedText.m")
+
+    def test_uses_vision_text_recognition(self):
+        self.assertIn("VNRecognizeTextRequest", self.ocr)
+        self.assertIn("VNRecognizedTextObservation", self.ocr)
+        self.assertIn("VNImageRequestHandler", self.ocr)
+
+    def test_returns_confidence_and_normalized_bounds(self):
+        self.assertIn("candidate.confidence", self.ocr)
+        self.assertIn("observation.boundingBox", self.ocr)
+        self.assertIn("normalizedBoundingBox", self.result)
+
+    def test_recognition_is_background_and_completion_is_main_thread(self):
+        self.assertIn("dispatch_async(self.recognitionQueue", self.ocr)
+        self.assertIn("dispatch_get_main_queue()", self.ocr)
+
+    def test_ocr_adapter_does_not_persist_supplied_images(self):
+        for forbidden in ("writeToFile:", "UIImagePNGRepresentation", "UIImageJPEGRepresentation", "NSFileManager"):
+            with self.subTest(api=forbidden):
+                self.assertNotIn(forbidden, self.ocr)
+
+    def test_ocr_does_not_claim_to_capture_the_game_screen(self):
+        self.assertIn("image supplied by the caller", self.ocr_header)
+
+
 class ConsentAndCITests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

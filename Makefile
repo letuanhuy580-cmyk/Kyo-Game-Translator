@@ -14,6 +14,8 @@ TWEAK_NAME = KyoGameTranslator
 KyoGameTranslator_FILES = \
 	Tweak.xm \
 	src/Core/KGTTranslationPipeline.m \
+	src/Capture/KGTRecognizedText.m \
+	src/Capture/KGTVisionOCRAdapter.m \
 	src/Core/KGTTranslationService.m \
 	src/APIManager/KGTCredentialVault.m \
 	src/APIManager/KGTConnectionProfile.m \
@@ -28,7 +30,7 @@ KyoGameTranslator_FILES = \
 	src/GameAdapters/BlueArchive/KGTBlueArchiveAdapter.m
 
 KyoGameTranslator_CFLAGS = -fobjc-arc -Wall -Wextra
-KyoGameTranslator_FRAMEWORKS = Foundation UIKit Security
+KyoGameTranslator_FRAMEWORKS = Foundation UIKit Security Vision
 KyoGameTranslator_PRIVATE_FRAMEWORKS =
 KyoGameTranslator_LIBRARIES =
 
