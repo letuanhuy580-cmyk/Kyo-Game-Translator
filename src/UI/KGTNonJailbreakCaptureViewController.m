@@ -40,6 +40,7 @@ static void KGTBroadcastOCRDidUpdate(CFNotificationCenterRef center,
 @property (nonatomic, copy) NSString *lastRequestedSourceText;
 @property (nonatomic, copy) NSString *lastTranslation;
 @property (nonatomic) CGRect scanRegion;
+- (void)readLatestBroadcastOCR;
 @end
 
 @implementation KGTNonJailbreakCaptureViewController
@@ -163,6 +164,7 @@ static void KGTBroadcastOCRDidUpdate(CFNotificationCenterRef center,
     CFNotificationCenterAddObserver(CFNotificationCenterGetDarwinNotifyCenter(),
         (__bridge const void *)self, KGTBroadcastOCRDidUpdate,
         KGTBroadcastDarwinNotificationName, NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
+    [self scanRegionChanged];
     [self readLatestBroadcastOCR];
 }
 
@@ -230,17 +232,20 @@ static void KGTBroadcastOCRDidUpdate(CFNotificationCenterRef center,
     NSUserDefaults *defaults = [[NSUserDefaults alloc] initWithSuiteName:KGTBroadcastAppGroupIdentifier];
     NSDictionary *saved = [defaults dictionaryForKey:KGTBroadcastScanRegionDefaultsKey];
     if (saved) {
-        self.scanRegion = CGRectMake([saved[@"x"] doubleValue], [saved[@"y"] doubleValue],
-                                     [saved[@"width"] doubleValue], [saved[@"height"] doubleValue]);
+        CGFloat savedHeight = [saved[@"height"] doubleValue];
+        CGFloat visionY = [saved[@"y"] doubleValue];
+        self.scanRegion = CGRectMake([saved[@"x"] doubleValue],
+                                     1.0 - visionY - savedHeight,
+                                     [saved[@"width"] doubleValue], savedHeight);
     } else {
-        self.scanRegion = CGRectMake(0.05, 0.54, 0.90, 0.40);
+        self.scanRegion = CGRectMake(0.05, 0.55, 0.90, 0.40);
     }
 }
 
 - (void)scanRegionChanged {
     CGFloat width = MIN(self.scanWidthSlider.value, 1.0 - self.scanXSlider.value);
     CGFloat height = MIN(self.scanHeightSlider.value, 1.0 - self.scanYSlider.value);
-    self.scanRegion = CGRectMake(self.scanXSlider.value, self.scanYSlider.value, width, height);
+    self.scanWidthSlider.value = width;\n    self.scanHeightSlider.value = height;\n    self.scanRegion = CGRectMake(self.scanXSlider.value, self.scanYSlider.value, width, height);
 
     NSArray<UISlider *> *sliders = @[self.scanXSlider, self.scanYSlider, self.scanWidthSlider, self.scanHeightSlider];
     NSArray<NSString *> *titles = @[@"Vị trí ngang", @"Vị trí dọc", @"Chiều rộng", @"Chiều cao"];
@@ -250,7 +255,7 @@ static void KGTBroadcastOCRDidUpdate(CFNotificationCenterRef center,
     }
 
     NSDictionary *region = @{@"x": @(self.scanRegion.origin.x),
-                             @"y": @(self.scanRegion.origin.y),
+                             @"y": @(1.0 - self.scanRegion.origin.y - self.scanRegion.size.height),
                              @"width": @(self.scanRegion.size.width),
                              @"height": @(self.scanRegion.size.height)};
     NSUserDefaults *defaults = [[NSUserDefaults alloc] initWithSuiteName:KGTBroadcastAppGroupIdentifier];
