@@ -6,7 +6,7 @@ This checklist is for a test device/build only. It does not claim the app/game i
 
 - [ ] Add one OpenAI credential with a model identifier supplied by the account owner.
 - [ ] Add one Gemini credential with a model identifier supplied by the account owner.
-- [ ] Add DeepL and Custom HTTPS credentials only when the corresponding account/endpoint is available.
+- [ ] Add DeepL (the adapter uses an internal `default` model label) and Custom HTTPS credentials only when the corresponding account/endpoint is available.
 - [ ] Verify the API key is stored in Keychain and never appears in NSUserDefaults, repository files, app logs or build artifacts.
 - [ ] Edit a connection without entering a replacement key; verify the existing key remains usable.
 - [ ] Edit a connection with a replacement key; verify the new key is used.
@@ -20,7 +20,8 @@ This checklist is for a test device/build only. It does not claim the app/game i
 
 - [ ] Submit non-empty source text with a supported target language using Quick.
 - [ ] Submit the same source text using AI Context.
-- [ ] Run Hybrid and verify the Quick result appears before the final AI Context result.
+- [ ] Run Hybrid with OpenAI/Gemini/compatible Custom as the AI Context profile and verify the Quick result appears before a refinement that includes the original text and Quick draft.
+- [ ] Run Hybrid with DeepL as the AI Context profile; verify the Quick result is retained and contextual refinement is reported as unsupported.
 - [ ] Remove the active AI Context profile and run Hybrid; verify the Quick result remains visible and the refinement status is reported.
 - [ ] Use invalid input and text longer than 20,000 characters; verify validation occurs before sending.
 - [ ] Use an unsupported provider/model/language pair; verify a readable error is returned.
