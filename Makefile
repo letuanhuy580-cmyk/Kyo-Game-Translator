@@ -41,6 +41,9 @@ include $(THEOS_MAKE_PATH)/tweak.mk
 BUNDLE_NAME = KyoGameTranslatorPrefs
 KyoGameTranslatorPrefs_FILES = \
 	src/Preferences/KGTPreferencesRootListController.m \
+	src/Capture/KGTRecognizedText.m \
+	src/Capture/KGTVisionOCRAdapter.m \
+	src/Capture/KGTImageTranslationCoordinator.m \
 	src/Core/KGTTranslationPipeline.m \
 	src/Core/KGTTranslationService.m \
 	src/APIManager/KGTCredentialVault.m \
@@ -52,7 +55,7 @@ KyoGameTranslatorPrefs_FILES = \
 	src/UI/KGTAPIManagerViewController.m \
 	src/UI/KGTTranslateViewController.m
 KyoGameTranslatorPrefs_CFLAGS = -fobjc-arc -Wall -Wextra
-KyoGameTranslatorPrefs_FRAMEWORKS = Foundation UIKit Security PhotosUI
+KyoGameTranslatorPrefs_FRAMEWORKS = Foundation UIKit Security Vision PhotosUI
 KyoGameTranslatorPrefs_PRIVATE_FRAMEWORKS = Preferences
 KyoGameTranslatorPrefs_INSTALL_PATH = /Library/PreferenceBundles
 KyoGameTranslatorPrefs_RESOURCE_DIRS = Preferences/Resources
