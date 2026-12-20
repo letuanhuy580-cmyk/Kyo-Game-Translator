@@ -341,5 +341,65 @@ class ConsentAndCITests(unittest.TestCase):
     def test_ci_runs_source_contract_tests(self):
         self.assertIn("python3 tests/source_contract_tests.py", self.workflow)
 
+
+
+class LiveGameRuntimeTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.runtime = source("src/Runtime/KGTLiveGameRuntime.m")
+        cls.tweak = source("Tweak.xm")
+        cls.makefile = source("Makefile")
+
+    def test_runtime_is_built_and_booted_by_the_tweak(self):
+        self.assertIn("src/Runtime/KGTLiveGameRuntime.m", self.makefile)
+        self.assertIn("AVFoundation", self.makefile)
+        self.assertIn("KGTStartLiveGameTranslator()", self.tweak)
+        self.assertIn("void KGTStartLiveGameTranslator(void)", self.runtime)
+
+    def test_two_independent_adjustable_regions_exist(self):
+        self.assertIn("KGTLiveRegionFrameView", self.runtime)
+        self.assertIn("KGTLiveTranslationFrameView", self.runtime)
+        self.assertIn("scanNormalizedRect", self.runtime)
+        self.assertIn("translationNormalizedRect", self.runtime)
+        self.assertIn("handleRegionPan:", self.runtime)
+        self.assertIn("handleRegionPinch:", self.runtime)
+
+    def test_capture_uses_original_host_window_and_crops_scan_region(self):
+        self.assertIn("[host drawViewHierarchyInRect:host.bounds afterScreenUpdates:NO]", self.runtime)
+        self.assertIn("cropImage:snapshot toHostRect:sourceRect", self.runtime)
+        self.assertIn("recognizeTextInImage:crop", self.runtime)
+        self.assertIn("not the higher-level overlay window", self.runtime)
+
+    def test_translation_runs_only_when_recognized_text_changes(self):
+        self.assertIn("isEqualToString:strongSelf.lastRecognizedText", self.runtime)
+        self.assertIn("translateChangedText:text", self.runtime)
+        self.assertIn('targetLanguage:@"vi"', self.runtime)
+        self.assertIn("KGTTranslationModeQuick", self.runtime)
+
+    def test_touch_lock_blocks_only_translated_region_and_has_unlock_control(self):
+        self.assertIn("CGRectContainsPoint(self.lockedTouchRegion.frame, point)", self.runtime)
+        self.assertIn("return self.lockedTouchRegion", self.runtime)
+        self.assertIn("unlockFromBubble", self.runtime)
+        self.assertIn("self.scanFrame.hidden = locked", self.runtime)
+        self.assertIn("self.toolbar.hidden = locked", self.runtime)
+
+    def test_speech_and_glass_controls_are_available(self):
+        self.assertIn("AVSpeechSynthesizer", self.runtime)
+        self.assertIn('voiceWithLanguage:@"vi-VN"', self.runtime)
+        self.assertIn("setGlassLevel:", self.runtime)
+        self.assertIn("UIBlurEffectStyleSystemChromeMaterialDark", self.runtime)
+
+    def test_runtime_does_not_use_private_capture_or_process_memory_apis(self):
+        for forbidden in ("RPScreenRecorder", "CGWindowListCreateImage", "task_for_pid",
+                          "mach_vm_read", "mach_vm_write", "MSHookFunction", "dlopen("):
+            with self.subTest(forbidden=forbidden):
+                self.assertNotIn(forbidden, self.runtime)
+                self.assertNotIn(forbidden, self.tweak)
+
+    def test_system_apps_and_demo_host_are_excluded(self):
+        self.assertIn('[bundleID hasPrefix:@"com.apple."]', self.runtime)
+        self.assertIn('@"com.kyo.gametranslator.demo"', self.runtime)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
