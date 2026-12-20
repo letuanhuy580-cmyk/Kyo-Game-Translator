@@ -19,7 +19,12 @@
 
     if (endpointURLString.length > 0) {
         NSURLComponents *components = [NSURLComponents componentsWithString:endpointURLString];
-        if (![components.scheme.lowercaseString isEqualToString:@"https"] || components.host.length == 0) {
+        if (![components.scheme.lowercaseString isEqualToString:@"https"] ||
+            components.host.length == 0 ||
+            components.user.length > 0 ||
+            components.password.length > 0 ||
+            components.query.length > 0 ||
+            components.fragment.length > 0) {
             return nil;
         }
     }
