@@ -127,13 +127,22 @@ jobs:
           mkdir -p artifacts/demo-host
           cp "$ipa" artifacts/demo-host/
 
-      - name: Upload Debian packages
+      - name: Upload tweak packages
         uses: actions/upload-artifact@v7
         with:
           name: kyo-game-translator-deb
           path: |
-            artifacts/**/*.deb
-            artifacts/**/*.dylib
-            artifacts/**/*.ipa
+            artifacts/rootful/*.deb
+            artifacts/rootful/*.dylib
+            artifacts/rootless/*.deb
+            artifacts/rootless/*.dylib
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload Demo Lab IPA
+        uses: actions/upload-artifact@v7
+        with:
+          name: kyo-demo-lab-ipa
+          path: artifacts/demo-host/*.ipa
           if-no-files-found: error
           retention-days: 14
