@@ -196,6 +196,52 @@
 
 @end
 
+#pragma mark - Orientation-aware overlay host
+
+@interface KGTOverlayRootViewController : UIViewController
+@property (nonatomic, weak) UIWindow *hostWindow;
+@property (nonatomic, copy) void (^layoutHandler)(CGSize size);
+@end
+
+@implementation KGTOverlayRootViewController
+
+- (BOOL)shouldAutorotate {
+    return YES;
+}
+
+- (UIInterfaceOrientationMask)supportedInterfaceOrientations {
+    UIWindow *host = self.hostWindow;
+    UIViewController *hostController = host.rootViewController;
+    while (hostController.presentedViewController) {
+        hostController = hostController.presentedViewController;
+    }
+    UIInterfaceOrientationMask mask = hostController
+        ? hostController.supportedInterfaceOrientations
+        : UIInterfaceOrientationMaskAllButUpsideDown;
+    return mask != 0 ? mask : UIInterfaceOrientationMaskAllButUpsideDown;
+}
+
+- (UIInterfaceOrientation)preferredInterfaceOrientationForPresentation {
+    if (@available(iOS 13.0, *)) {
+        UIInterfaceOrientation orientation = self.hostWindow.windowScene.interfaceOrientation;
+        if (orientation != UIInterfaceOrientationUnknown) return orientation;
+    }
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
+    UIInterfaceOrientation orientation = UIApplication.sharedApplication.statusBarOrientation;
+#pragma clang diagnostic pop
+    return orientation == UIInterfaceOrientationUnknown
+        ? UIInterfaceOrientationPortrait
+        : orientation;
+}
+
+- (void)viewDidLayoutSubviews {
+    [super viewDidLayoutSubviews];
+    if (self.layoutHandler) self.layoutHandler(self.view.bounds.size);
+}
+
+@end
+
 #pragma mark - Touch routing
 
 @interface KGTLiveOverlayRootView : UIView
@@ -234,7 +280,7 @@
 @property (nonatomic, strong) UIButton *scanButton;
 @property (nonatomic, strong) UIButton *speechButton;
 @property (nonatomic, strong) UIButton *glassButton;
-@property (nonatomic, strong) UIButton *apiButton;
+@property (nonatomic, strong) UIButton *menuButton;
 @property (nonatomic, strong) UIButton *unlockBubble;
 @property (nonatomic, strong) KGTVisionOCRAdapter *ocrAdapter;
 @property (nonatomic, strong) KGTTranslationService *translationService;
@@ -295,9 +341,21 @@
     self.rootView.opaque = NO;
     self.rootView.userInteractionEnabled = YES;
 
-    UIViewController *rootController = [[UIViewController alloc] init];
+    KGTOverlayRootViewController *rootController = [[KGTOverlayRootViewController alloc] init];
+    rootController.hostWindow = hostWindow;
     rootController.view = self.rootView;
     self.rootController = rootController;
+    __weak typeof(self) weakRuntime = self;
+    rootController.layoutHandler = ^(__unused CGSize size) {
+        KGTLiveGameRuntime *runtime = weakRuntime;
+        if (!runtime || !runtime.hostWindow || !runtime.overlayWindow) return;
+        CGRect hostBounds = runtime.hostWindow.bounds;
+        if (!CGRectEqualToRect(runtime.overlayWindow.frame, hostBounds)) {
+            runtime.overlayWindow.frame = hostBounds;
+        }
+        [runtime updateFrameLayout];
+    };
+    self.rootView.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     overlay.frame = hostWindow.bounds;
     overlay.rootViewController = rootController;
     overlay.windowLevel = hostWindow.windowLevel + 2.0;
@@ -364,12 +422,12 @@
     self.scanButton = [self toolbarButtonWithTitle:@"Quét: Bật" action:@selector(toggleScanning)];
     self.speechButton = [self toolbarButtonWithTitle:@"Đọc: Tắt" action:@selector(toggleSpeech)];
     self.glassButton = [self toolbarButtonWithTitle:@"Kính: 86%" action:@selector(cycleGlass)];
-    self.apiButton = [self toolbarButtonWithTitle:@"Dịch vụ" action:@selector(openAPIManager)];
+    self.menuButton = [self toolbarButtonWithTitle:@"Menu" action:@selector(openMainMenu)];
     [stack addArrangedSubview:self.lockButton];
     [stack addArrangedSubview:self.scanButton];
     [stack addArrangedSubview:self.speechButton];
     [stack addArrangedSubview:self.glassButton];
-    [stack addArrangedSubview:self.apiButton];
+    [stack addArrangedSubview:self.menuButton];
 
     UIButton *bubble = [UIButton buttonWithType:UIButtonTypeSystem];
     bubble.backgroundColor = [UIColor colorWithRed:0.09 green:0.23 blue:0.39 alpha:0.96];
@@ -408,10 +466,11 @@
                                              self.translationNormalizedRect.origin.y * bounds.size.height,
                                              self.translationNormalizedRect.size.width * bounds.size.width,
                                              self.translationNormalizedRect.size.height * bounds.size.height);
-    CGFloat barWidth = MIN(460.0, MAX(300.0, bounds.size.width - 20.0));
+    CGFloat barWidth = MIN(520.0, MAX(330.0, bounds.size.width - 20.0));
+    CGFloat barHeight = 46.0;
     self.toolbar.frame = CGRectMake((bounds.size.width - barWidth) / 2.0,
                                     MAX(8.0, self.rootView.safeAreaInsets.top + 7.0),
-                                    barWidth, 44.0);
+                                    barWidth, barHeight);
     self.unlockBubble.frame = CGRectMake(12.0,
                                          MAX(12.0, bounds.size.height - self.rootView.safeAreaInsets.bottom - 58.0),
                                          58.0, 38.0);
@@ -489,17 +548,75 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
     [self setLocked:!self.locked];
 }
 
-- (void)openAPIManager {
-    if (!NSThread.isMainThread) {
-        dispatch_async(dispatch_get_main_queue(), ^{ [self openAPIManager]; });
-        return;
-    }
+- (void)presentAPIManager {
     if (!self.rootController || self.rootController.presentedViewController) return;
     KGTAPIManagerViewController *manager =
         [[KGTAPIManagerViewController alloc] initWithStyle:UITableViewStyleInsetGrouped];
     UINavigationController *navigation = [[UINavigationController alloc] initWithRootViewController:manager];
     navigation.modalPresentationStyle = UIModalPresentationFullScreen;
     [self.rootController presentViewController:navigation animated:YES completion:nil];
+}
+
+- (void)openAPIManager {
+    if (!NSThread.isMainThread) {
+        dispatch_async(dispatch_get_main_queue(), ^{ [self openAPIManager]; });
+        return;
+    }
+    UIViewController *presented = self.rootController.presentedViewController;
+    if (presented) {
+        [presented dismissViewControllerAnimated:YES completion:^{ [self presentAPIManager]; }];
+    } else {
+        [self presentAPIManager];
+    }
+}
+
+- (void)resetRegionFrames {
+    self.scanNormalizedRect = CGRectMake(0.12, 0.28, 0.76, 0.18);
+    self.translationNormalizedRect = self.scanNormalizedRect;
+    [self updateFrameLayout];
+}
+
+- (void)openMainMenu {
+    if (!NSThread.isMainThread) {
+        dispatch_async(dispatch_get_main_queue(), ^{ [self openMainMenu]; });
+        return;
+    }
+    NSString *scanState = self.scanning ? @"Đang bật" : @"Đang tạm dừng";
+    NSString *recognized = self.lastRecognizedText.length > 0
+        ? self.lastRecognizedText
+        : @"Chưa nhận được chữ trong vùng quét.";
+    if (recognized.length > 420) {
+        recognized = [[recognized substringToIndex:420] stringByAppendingString:@"…"];
+    }
+    NSString *message = [NSString stringWithFormat:@"Trạng thái OCR: %@\n\nVăn bản gần nhất:\n%@", scanState, recognized];
+    UIAlertController *menu = [UIAlertController alertControllerWithTitle:@"KYO GAME TRANSLATOR"
+                                                                  message:message
+                                                           preferredStyle:UIAlertControllerStyleActionSheet];
+    __weak typeof(self) weakSelf = self;
+    [menu addAction:[UIAlertAction actionWithTitle:@"Dịch vụ / API và Model"
+                                             style:UIAlertActionStyleDefault
+                                           handler:^(__unused UIAlertAction *action) {
+        [weakSelf openAPIManager];
+    }]];
+    [menu addAction:[UIAlertAction actionWithTitle:self.scanning ? @"Tạm dừng quét" : @"Tiếp tục quét"
+                                             style:UIAlertActionStyleDefault
+                                           handler:^(__unused UIAlertAction *action) {
+        [weakSelf toggleScanning];
+    }]];
+    [menu addAction:[UIAlertAction actionWithTitle:@"Quét lại ngay"
+                                             style:UIAlertActionStyleDefault
+                                           handler:^(__unused UIAlertAction *action) {
+        [weakSelf captureAndRecognize];
+    }]];
+    [menu addAction:[UIAlertAction actionWithTitle:@"Đặt lại vị trí hai khung"
+                                             style:UIAlertActionStyleDefault
+                                           handler:^(__unused UIAlertAction *action) {
+        [weakSelf resetRegionFrames];
+    }]];
+    [menu addAction:[UIAlertAction actionWithTitle:@"Đóng menu" style:UIAlertActionStyleCancel handler:nil]];
+    menu.popoverPresentationController.sourceView = self.menuButton;
+    menu.popoverPresentationController.sourceRect = self.menuButton.bounds;
+    [self.rootController presentViewController:menu animated:YES completion:nil];
 }
 
 - (void)unlockFromBubble {
@@ -693,7 +810,7 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
     self.translationFrame = nil;
     self.toolbar = nil;
     self.rootController = nil;
-    self.apiButton = nil;
+    self.menuButton = nil;
     self.hostWindow = nil;
 }
 
