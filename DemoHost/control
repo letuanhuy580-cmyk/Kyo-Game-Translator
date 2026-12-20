@@ -1,0 +1,8 @@
+Package: com.kyo.gametranslator.demo
+Name: Kyo Game Translator Demo Host
+Version: 0.1.0
+Architecture: iphoneos-arm
+Description: Standalone test host for Kyo Game Translator UI, OCR and translation flows.
+Maintainer: Kyo Game Translator Contributors
+Author: Kyo Game Translator Contributors
+Section: Applications
