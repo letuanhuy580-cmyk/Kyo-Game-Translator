@@ -210,13 +210,17 @@ static NSString * const KGTProviderOffline = @"offline";
             if ([payload isKindOfClass:NSDictionary.class]) {
                 NSDictionary *dictionary = payload;
                 id errorObject = dictionary[@"error"];
+                id messageValue = nil;
                 if ([errorObject isKindOfClass:NSDictionary.class]) {
-                    message = errorObject[@"message"];
+                    messageValue = errorObject[@"message"];
                 } else if ([errorObject isKindOfClass:NSString.class]) {
-                    message = errorObject;
+                    messageValue = errorObject;
                 }
-                if (message.length == 0) {
-                    message = dictionary[@"message"];
+                if (![messageValue isKindOfClass:NSString.class] || [(NSString *)messageValue length] == 0) {
+                    messageValue = dictionary[@"message"];
+                }
+                if ([messageValue isKindOfClass:NSString.class]) {
+                    message = messageValue;
                 }
             }
             NSString *safeMessage = message.length > 0 ? message :
