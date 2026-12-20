@@ -1,4 +1,5 @@
 #import "KGTSettingsViewController.h"
+#import "KGTAPIManagerViewController.h"
 
 @implementation KGTSettingsViewController
 
@@ -36,7 +37,20 @@
 
     [card.contentView addSubview:heading];
     [card.contentView addSubview:status];
+    UIButton *apiButton = [UIButton buttonWithType:UIButtonTypeSystem];
+    apiButton.translatesAutoresizingMaskIntoConstraints = NO;
+    apiButton.backgroundColor = [UIColor colorWithRed:0.16 green:0.32 blue:0.50 alpha:0.42];
+    apiButton.layer.cornerRadius = 12.0;
+    apiButton.contentEdgeInsets = UIEdgeInsetsMake(11.0, 15.0, 11.0, 15.0);
+    [apiButton setTitle:@"Manage API connections" forState:UIControlStateNormal];
+    [apiButton setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];
+    apiButton.titleLabel.font = [UIFont systemFontOfSize:14.0 weight:UIFontWeightSemibold];
+    [apiButton addTarget:self action:@selector(openAPIManager) forControlEvents:UIControlEventTouchUpInside];
+
+    [card.contentView addSubview:heading];
+    [card.contentView addSubview:status];
     [card.contentView addSubview:sections];
+    [card.contentView addSubview:apiButton];
 
     [NSLayoutConstraint activateConstraints:@[
         [card.leadingAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.leadingAnchor constant:18.0],
@@ -51,8 +65,17 @@
         [sections.leadingAnchor constraintEqualToAnchor:heading.leadingAnchor],
         [sections.trailingAnchor constraintEqualToAnchor:heading.trailingAnchor],
         [sections.topAnchor constraintEqualToAnchor:status.bottomAnchor constant:18.0],
-        [sections.bottomAnchor constraintEqualToAnchor:card.contentView.bottomAnchor constant:-20.0]
+        [apiButton.leadingAnchor constraintEqualToAnchor:heading.leadingAnchor],
+        [apiButton.topAnchor constraintEqualToAnchor:sections.bottomAnchor constant:16.0],
+        [apiButton.bottomAnchor constraintEqualToAnchor:card.contentView.bottomAnchor constant:-20.0]
     ]];
+}
+
+- (void)openAPIManager {
+    KGTAPIManagerViewController *manager = [[KGTAPIManagerViewController alloc] initWithStyle:UITableViewStyleInsetGrouped];
+    UINavigationController *navigation = [[UINavigationController alloc] initWithRootViewController:manager];
+    navigation.modalPresentationStyle = UIModalPresentationFormSheet;
+    [self presentViewController:navigation animated:YES completion:nil];
 }
 
 @end
