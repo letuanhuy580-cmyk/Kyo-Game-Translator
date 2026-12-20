@@ -45,17 +45,15 @@ NSString * const KGTTranslationServiceErrorDomain = @"com.kyo.gametranslator.ser
 }
 
 - (KGTHTTPTranslationProvider *)providerForRole:(KGTConnectionProfileRole)role error:(NSError **)error {
-    NSArray<KGTConnectionProfile *> *profiles = [self.profileStore profilesForRole:role];
-    if (profiles.count == 0) {
+    KGTConnectionProfile *profile = [self.profileStore activeProfileForRole:role];
+    if (!profile) {
         if (error) {
             *error = [self serviceError:1 message:(role == KGTConnectionProfileRoleQuick
-                ? @"No enabled Quick profile is configured."
-                : @"No enabled AI Context profile is configured.")];
+                ? @"No active Quick profile is selected. Choose one in Engine / API Manager."
+                : @"No active AI Context profile is selected. Choose one in Engine / API Manager.")];
         }
         return nil;
     }
-
-    KGTConnectionProfile *profile = profiles.firstObject;
     KGTProviderAccount *account = [self.accountStore accountForCredentialIdentifier:profile.credentialIdentifier];
     if (!account || !account.isEnabled ||
         ![account.providerIdentifier isEqualToString:profile.providerIdentifier]) {
