@@ -19,7 +19,7 @@ Kyo Game Translator is a game text translation tweak. The design includes Floati
 - Asynchronous translation pipeline and Quick / AI Context / Hybrid routing.
 - HTTP adapters for OpenAI, Gemini, DeepL and Custom HTTPS JSON API.
 - Keychain Credential Vault, provider account store and connection profile store.
-- API Manager UI and manual Translation Studio UI.
+- API Manager supports multiple provider credentials/profiles and a confirm-before-send connection test; Translation Studio supports manual text testing.
 - Premium Glass panel view and Blue Archive fail-closed adapter.
 - GitHub Actions builds rootful/rootless packages and publishes both deb and dylib binaries.
 
@@ -33,3 +33,6 @@ Do not commit API keys, tokens, cookies or secrets. Credentials are stored in iO
 The current source has passed rootful and rootless Theos compilation and produced a GitHub Actions artifact. The Preference Bundle navigation is now included in a new development commit and must pass its own CI build and runtime test. Build success does not prove device compatibility or game integration.
 
 See DEVELOPMENT.md, TECHNICAL_SPEC.md and tests/MANUAL_ACCEPTANCE.md for modules and limitations.
+
+
+See [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md) for the verified implementation and build state. Source-level features are not considered runtime-tested until validated on a jailbroken device.

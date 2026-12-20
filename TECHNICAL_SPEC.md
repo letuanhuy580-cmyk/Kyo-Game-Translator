@@ -198,4 +198,24 @@ Mỗi compatibility record cần thiết bị, iOS version, jailbreak/bootstrap,
 Không phát hành nếu có secret trong artifact; có hành vi thay đổi gameplay/account/server hoặc né bảo vệ; replacement bật cho version chưa test; timeout/fallback có thể treo gameplay; test bảo mật quan trọng fail; hoặc README/spec không khớp implementation.
 
 ## 13. Implementation status
-Repository hiện là specification-first scaffold. Tài liệu và thư mục khung đã có; runtime, tweak entry point, UI, OCR, provider adapters, credential vault, Blue Archive adapter, Theos Makefile/control, tests và package chưa triển khai. Chỉ cập nhật trạng thái hoàn thành theo commit/test thực tế.
+
+The development branch contains a source-level scaffold. Its current status is tracked in `IMPLEMENTATION_STATUS.md` and must be refreshed when code or CI changes.
+
+Implemented in source:
+- Theos tweak and PreferenceLoader bundle targets, package metadata and a rootful/rootless GitHub Actions workflow.
+- Settings entry point linking to Translation Studio and Engine / API Manager.
+- Provider account and connection-profile stores, with API credentials stored separately in iOS Keychain.
+- HTTP request/response adapters for OpenAI Chat Completions, Gemini generateContent, DeepL translate and the documented Custom HTTPS JSON contract.
+- Manual translation pipeline with Quick and AI Context modes, plus Hybrid Quick-first refinement.
+- Manual Translation Studio and an API Manager with multiple provider accounts, profiles and a consent-gated connection test.
+- A Premium Glass floating-panel view class and a Blue Archive adapter that remains fail-closed.
+
+Not implemented or not verified:
+- The tweak entry point remains inert and the Blue Archive bundle identifier remains a placeholder.
+- Actual in-game text capture, OCR, overlay coordinator/presentation and Dialogue Replacement.
+- A real on-device offline translation model.
+- Persistent translation cache, glossary and character-context management.
+- Provider capability/model discovery, reliable quota/usage reporting and automated unit/integration tests.
+- Runtime loading of PreferenceLoader, live API-account tests and any Blue Archive game-version compatibility record.
+
+The latest previously confirmed successful build is recorded in `IMPLEMENTATION_STATUS.md`. A successful CI build proves compilation/package creation only, not runtime or game compatibility.

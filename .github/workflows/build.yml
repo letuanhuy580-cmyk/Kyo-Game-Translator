@@ -26,8 +26,30 @@ jobs:
         run: |
           set -euo pipefail
           brew install ldid xz dpkg
-          git clone --recursive https://github.com/theos/theos.git "$RUNNER_TEMP/theos"
-          git clone --depth 1 https://github.com/theos/sdks.git "$RUNNER_TEMP/theos-sdks"
+          clone_with_retry() {
+            local url="$1"
+            local destination="$2"
+            local recursive="${3:-false}"
+            local attempt
+            for attempt in 1 2 3; do
+              rm -rf "$destination"
+              if [ "$recursive" = "true" ]; then
+                if git clone --depth 1 --recursive --shallow-submodules "$url" "$destination"; then
+                  return 0
+                fi
+              else
+                if git clone --depth 1 "$url" "$destination"; then
+                  return 0
+                fi
+              fi
+              echo "Clone attempt $attempt failed for $url; retrying…"
+              sleep $((attempt * 5))
+            done
+            echo "Unable to clone $url after three attempts." >&2
+            return 1
+          }
+          clone_with_retry https://github.com/theos/theos.git "$RUNNER_TEMP/theos" true
+          clone_with_retry https://github.com/theos/sdks.git "$RUNNER_TEMP/theos-sdks"
           mkdir -p "$RUNNER_TEMP/theos/sdks"
           cp -R "$RUNNER_TEMP/theos-sdks/." "$RUNNER_TEMP/theos/sdks/"
           echo "THEOS=$RUNNER_TEMP/theos" >> "$GITHUB_ENV"

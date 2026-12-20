@@ -27,6 +27,7 @@ GitHub Actions builds both schemes. The artifact contains rootful and rootless D
 - HTTP provider adapter for OpenAI Chat Completions, Gemini generateContent, DeepL translate and the documented Custom JSON response shape.
 - Keychain credential vault; provider account metadata and connection profiles are stored separately from secrets.
 - API Manager supports multiple credentials, edit, delete, Quick and AI Context profiles, and explicit active profile selection.
+- API Manager includes a confirm-before-send connection test using a fixed `Hello` → Vietnamese request; the confirmation warns that provider quota or billing may be used.
 - Translation Studio supports manual text tests using Quick, AI Context and two-stage Hybrid routing.
 - Premium Glass floating panel view.
 - Blue Archive adapter fails closed while no game-version compatibility record has been verified.
@@ -39,7 +40,7 @@ GitHub Actions builds both schemes. The artifact contains rootful and rootless D
 - Custom: HTTPS POST JSON with model, text, source_language, target_language and mode; Hybrid refinement also includes quick_translation. Response may return translated_text or translation, also under data.
 - Offline is unavailable until a genuine local translation model/runtime is integrated.
 
-Provider capability discovery, quota/usage reporting and automated connection testing are not implemented yet. Model identifiers and language support must be checked with the provider. DeepL handles normal translation but does not support contextual refinement in Hybrid; the Quick result is retained and refinement is reported as unavailable.
+Provider capability discovery and quota/usage reporting are not implemented yet. The API Manager has a manual connection-test action, but it still requires live provider and device verification. Model identifiers and language support must be checked with the provider. DeepL handles normal translation but does not support contextual refinement in Hybrid; the Quick result is retained and refinement is reported as unavailable.
 
 ## Compatibility and safety boundary
 
@@ -53,7 +54,8 @@ The tweak entry point is inert: it performs no hooks, process inspection, memory
 - In-game floating window coordinator and actual overlay presentation.
 - Actual text capture from Blue Archive and OCR engine.
 - Offline translation model.
-- Provider capability discovery, quota-aware policy and automated connection testing.
+- Provider capability discovery, quota-aware policy and automated unit/integration tests.
+- Live verification of the new provider connection-test action using user-owned credentials.
 - Persistent translation cache/glossary/context history.
 - Active provider integration testing with real user-owned credentials.
 - Compatibility matrix for any Blue Archive release.

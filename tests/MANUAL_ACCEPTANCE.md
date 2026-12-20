@@ -4,6 +4,13 @@ This checklist is for a test device/build only. It does not claim the app/game i
 
 ## API Manager
 
+- [ ] Select “Test connection” for a saved provider account; verify a consent alert appears before any network request.
+- [ ] Confirm the test request sends only the fixed phrase “Hello” with source language `en` and target language `vi`; no game dialogue or screenshot is sent.
+- [ ] Cancel the consent alert; verify no provider request is sent.
+- [ ] Confirm the request; verify a successful provider response is reported without displaying or logging the API key.
+- [ ] Use an invalid credential; verify the provider error is reported and the key remains hidden.
+- [ ] Verify the confirmation warns that the request may consume provider quota or incur a charge.
+
 - [ ] Add one OpenAI credential with a model identifier supplied by the account owner.
 - [ ] Add one Gemini credential with a model identifier supplied by the account owner.
 - [ ] Add DeepL (the adapter uses an internal `default` model label) and Custom HTTPS credentials only when the corresponding account/endpoint is available.
