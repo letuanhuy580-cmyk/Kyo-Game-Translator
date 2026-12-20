@@ -59,7 +59,7 @@ static NSString * const KGTProviderOffline = @"offline";
 
 - (NSString *)tableView:(UITableView *)tableView titleForHeaderInSection:(NSInteger)section {
     (void)tableView;
-    if (section == self.providerDescriptors.count) {
+    if (section == (NSInteger)self.providerDescriptors.count) {
         return @"CONNECTION PROFILES";
     }
     return self.providerDescriptors[section][@"title"].uppercaseString;
@@ -67,7 +67,7 @@ static NSString * const KGTProviderOffline = @"offline";
 
 - (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section {
     (void)tableView;
-    if (section >= self.providerDescriptors.count) {
+    if (section >= (NSInteger)self.providerDescriptors.count) {
         return @"A profile references one provider credential and one model. The same credential can be reused by multiple profiles.";
     }
     NSString *identifier = self.providerDescriptors[section][@"identifier"];
@@ -79,7 +79,7 @@ static NSString * const KGTProviderOffline = @"offline";
 
 - (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
     (void)tableView;
-    if (section == self.providerDescriptors.count) {
+    if (section == (NSInteger)self.providerDescriptors.count) {
         return [self.profileStore allProfiles].count;
     }
     NSString *providerIdentifier = self.providerDescriptors[section][@"identifier"];
@@ -105,7 +105,7 @@ static NSString * const KGTProviderOffline = @"offline";
     cell.accessoryType = UITableViewCellAccessoryNone;
     cell.selectionStyle = UITableViewCellSelectionStyleDefault;
 
-    if (indexPath.section == self.providerDescriptors.count) {
+    if (indexPath.section == (NSInteger)self.providerDescriptors.count) {
         NSArray<KGTConnectionProfile *> *profiles = [self.profileStore allProfiles];
         KGTConnectionProfile *profile = profiles[indexPath.row];
         NSString *role = profile.role == KGTConnectionProfileRoleQuick ? @"Quick" : @"AI Context";
@@ -149,9 +149,9 @@ static NSString * const KGTProviderOffline = @"offline";
 - (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)indexPath {
     [tableView deselectRowAtIndexPath:indexPath animated:YES];
 
-    if (indexPath.section == self.providerDescriptors.count) {
+    if (indexPath.section == (NSInteger)self.providerDescriptors.count) {
         NSArray<KGTConnectionProfile *> *profiles = [self.profileStore allProfiles];
-        if (indexPath.row < profiles.count) {
+        if (indexPath.row < (NSInteger)profiles.count) {
             [self showActionsForProfile:profiles[indexPath.row]];
         }
         return;
@@ -167,7 +167,7 @@ static NSString * const KGTProviderOffline = @"offline";
     NSArray<KGTProviderAccount *> *accounts = [self.accountStore accountsForProvider:providerIdentifier];
     if (accounts.count == 0) {
         [self showAddAccountFormForProvider:providerIdentifier];
-    } else if (indexPath.row < accounts.count) {
+    } else if (indexPath.row < (NSInteger)accounts.count) {
         [self showActionsForAccount:accounts[indexPath.row]];
     }
 }
