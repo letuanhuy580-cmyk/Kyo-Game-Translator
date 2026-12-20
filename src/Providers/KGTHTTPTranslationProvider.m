@@ -63,7 +63,12 @@ static NSString * const KGTProviderOffline = @"offline";
     }
 
     NSURLComponents *components = [NSURLComponents componentsWithString:endpointString];
-    if (![components.scheme.lowercaseString isEqualToString:@"https"] || components.host.length == 0) {
+    if (![components.scheme.lowercaseString isEqualToString:@"https"] ||
+        components.host.length == 0 ||
+        components.user.length > 0 ||
+        components.password.length > 0 ||
+        components.fragment.length > 0 ||
+        components.query.length > 0) {
         return nil;
     }
     return components.URL;
@@ -89,6 +94,10 @@ static NSString * const KGTProviderOffline = @"offline";
                 mode:(KGTTranslationMode)mode
           completion:(void (^)(NSString * _Nullable, NSError * _Nullable))completion {
     NSString *provider = self.account.providerIdentifier.lowercaseString;
+    if (text.length == 0 || text.length > 20000 || targetLanguage.length == 0) {
+        completion(nil, [self errorWithCode:18 description:@"Text must be non-empty and no longer than 20,000 characters, with a target language selected."]);
+        return;
+    }
     if ([provider isEqualToString:KGTProviderOffline]) {
         completion(nil, [self errorWithCode:10 description:@"Offline translation model is not installed in this build."]);
         return;
@@ -212,6 +221,9 @@ static NSString * const KGTProviderOffline = @"offline";
             }
             NSString *safeMessage = message.length > 0 ? message :
                 [NSString stringWithFormat:@"Provider request failed with HTTP %ld.", (long)httpResponse.statusCode];
+            if (apiKey.length > 0 && [safeMessage containsString:apiKey]) {
+                safeMessage = [safeMessage stringByReplacingOccurrencesOfString:apiKey withString:@"[redacted]"];
+            }
             completion(nil, [self errorWithCode:httpResponse.statusCode description:safeMessage]);
             return;
         }
@@ -234,46 +246,68 @@ static NSString * const KGTProviderOffline = @"offline";
 
 - (NSString *)extractTranslationFromPayload:(NSDictionary *)payload provider:(NSString *)provider {
     if ([provider isEqualToString:KGTProviderOpenAI]) {
-        NSArray *choices = payload[@"choices"];
-        NSDictionary *message = [choices.firstObject isKindOfClass:NSDictionary.class] ? choices.firstObject[@"message"] : nil;
-        id content = [message isKindOfClass:NSDictionary.class] ? message[@"content"] : nil;
+        id choicesValue = payload[@"choices"];
+        NSArray *choices = [choicesValue isKindOfClass:NSArray.class] ? choicesValue : nil;
+        id firstChoice = choices.firstObject;
+        NSDictionary *choice = [firstChoice isKindOfClass:NSDictionary.class] ? firstChoice : nil;
+        id messageValue = choice[@"message"];
+        NSDictionary *message = [messageValue isKindOfClass:NSDictionary.class] ? messageValue : nil;
+        id content = message[@"content"];
+
         if ([content isKindOfClass:NSString.class]) {
             return content;
         }
         if ([content isKindOfClass:NSArray.class]) {
             NSMutableArray *parts = [NSMutableArray array];
-            for (NSDictionary *part in content) {
-                if ([part isKindOfClass:NSDictionary.class] && [part[@"text"] isKindOfClass:NSString.class]) {
-                    [parts addObject:part[@"text"]];
+            for (id item in (NSArray *)content) {
+                if (![item isKindOfClass:NSDictionary.class]) {
+                    continue;
+                }
+                id text = item[@"text"];
+                if ([text isKindOfClass:NSString.class]) {
+                    [parts addObject:text];
                 }
             }
             return [parts componentsJoinedByString:@"\n"];
         }
     } else if ([provider isEqualToString:KGTProviderGemini]) {
-        NSArray *candidates = payload[@"candidates"];
-        NSDictionary *content = [candidates.firstObject isKindOfClass:NSDictionary.class] ? candidates.firstObject[@"content"] : nil;
-        NSArray *parts = [content isKindOfClass:NSDictionary.class] ? content[@"parts"] : nil;
+        id candidatesValue = payload[@"candidates"];
+        NSArray *candidates = [candidatesValue isKindOfClass:NSArray.class] ? candidatesValue : nil;
+        id firstCandidate = candidates.firstObject;
+        NSDictionary *candidate = [firstCandidate isKindOfClass:NSDictionary.class] ? firstCandidate : nil;
+        id contentValue = candidate[@"content"];
+        NSDictionary *content = [contentValue isKindOfClass:NSDictionary.class] ? contentValue : nil;
+        id partsValue = content[@"parts"];
+        NSArray *parts = [partsValue isKindOfClass:NSArray.class] ? partsValue : nil;
         NSMutableArray *texts = [NSMutableArray array];
-        for (NSDictionary *part in parts) {
-            if ([part isKindOfClass:NSDictionary.class] && [part[@"text"] isKindOfClass:NSString.class]) {
-                [texts addObject:part[@"text"]];
+
+        for (id item in parts) {
+            if (![item isKindOfClass:NSDictionary.class]) {
+                continue;
+            }
+            id text = item[@"text"];
+            if ([text isKindOfClass:NSString.class]) {
+                [texts addObject:text];
             }
         }
         return [texts componentsJoinedByString:@"\n"];
     } else if ([provider isEqualToString:KGTProviderDeepL]) {
-        NSArray *translations = payload[@"translations"];
-        NSDictionary *first = [translations.firstObject isKindOfClass:NSDictionary.class] ? translations.firstObject : nil;
-        return [first[@"text"] isKindOfClass:NSString.class] ? first[@"text"] : @"";
+        id translationsValue = payload[@"translations"];
+        NSArray *translations = [translationsValue isKindOfClass:NSArray.class] ? translationsValue : nil;
+        id firstTranslation = translations.firstObject;
+        NSDictionary *first = [firstTranslation isKindOfClass:NSDictionary.class] ? firstTranslation : nil;
+        id text = first[@"text"];
+        return [text isKindOfClass:NSString.class] ? text : @"";
     } else if ([provider isEqualToString:KGTProviderCustom]) {
         id translated = payload[@"translated_text"] ?: payload[@"translation"];
         if ([translated isKindOfClass:NSString.class]) {
             return translated;
         }
-        NSDictionary *data = payload[@"data"];
-        if ([data isKindOfClass:NSDictionary.class]) {
-            id nested = data[@"translated_text"] ?: data[@"translation"];
-            return [nested isKindOfClass:NSString.class] ? nested : @"";
-        }
+
+        id dataValue = payload[@"data"];
+        NSDictionary *data = [dataValue isKindOfClass:NSDictionary.class] ? dataValue : nil;
+        id nested = data[@"translated_text"] ?: data[@"translation"];
+        return [nested isKindOfClass:NSString.class] ? nested : @"";
     }
     return @"";
 }
