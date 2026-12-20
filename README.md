@@ -4,37 +4,36 @@ Design target: V1.0. Development branch: dev/theos-scaffold.
 Platform: iOS jailbreak. First game target: Blue Archive.
 Release outputs: tweak dylib and deb, plus a separate standalone Demo Host IPA for safe UI/service testing.
 
-Kyo Game Translator is a game text translation tweak. The design includes Floating Translation Panel, Dialogue Replacement when compatible, Quick / AI Context / Hybrid, OCR fallback and multiple translation providers/credentials.
+Kyo Game Translator is designed to translate game text into Vietnamese with a small floating panel. The development demo now prioritizes one simple flow: enter or paste text → tap Dịch ngay → copy or show the translation in an in-app floating panel.
 
 ## Product decisions
 - Premium Glass UI: dark navy and translucent glass.
-- Two display modes: floating panel and presentation-layer text replacement only where tested.
-- Provider targets: OpenAI API, Gemini, DeepL, Custom API and Offline engine.
-- BYOK, multiple credentials and connection profiles; fallback is explicitly user-authorized.
-- Languages are limited to actual provider/model/engine capabilities. Free quotas depend on provider policy. Offline translation requires a real local model.
+- Vietnamese is the default and fixed target language in the simple translation screen.
+- Primary mode: Quick. AI Context and Hybrid remain advanced routing options in the underlying engine, not required controls on the main screen.
+- Display targets: floating panel and presentation-layer text replacement only where compatible and tested.
+- Provider targets: OpenAI API, Gemini, DeepL, Custom HTTPS API and a future Offline engine.
+- BYOK credentials are stored in iOS Keychain; fallback is explicitly user-authorized.
+- Languages, models, quotas and pricing depend on provider capabilities and account terms. Offline translation requires a real local model.
 
 ## Current source scaffold
 - Theos tweak target and PreferenceLoader bundle target.
-- iOS Settings entry opens Translation Studio and Engine / API Manager.
-- Asynchronous translation pipeline and Quick / AI Context / Hybrid routing.
-- HTTP adapters for OpenAI, Gemini, DeepL and Custom HTTPS JSON API.
+- Simplified Vietnamese quick-translation UI with one source-text box, one Dịch ngay button, copy and in-app floating-panel preview.
+- Optional photo-picker OCR is secondary; it extracts text from an image explicitly selected by the user.
+- Guided API setup for OpenAI, Gemini and DeepL; the app opens official provider help/key pages, then accepts a key and required Model ID.
+- Saving a provider credential automatically creates and selects a Quick → Vietnamese profile.
 - Keychain Credential Vault, provider account store and connection profile store.
-- API Manager supports multiple provider credentials/profiles and a confirm-before-send connection test; Translation Studio supports manual text testing.
-- Translation Studio imports user-selected images through the iOS photo picker and routes in-memory Vision OCR results into Quick / AI Context / Hybrid; results include confidence and normalized bounds.
+- HTTP adapters for OpenAI Chat Completions, Gemini generateContent, DeepL translate and Custom HTTPS JSON API.
 - Draggable, pinch-resizable, collapsible Premium Glass panel and explicit host-window overlay coordinator.
-- Standalone Demo Host app exercises Translation Studio, image OCR, API Manager and an in-app floating-panel preview without touching another app.
 - Blue Archive adapter remains fail-closed; the tweak entry point is still inert.
 - GitHub Actions builds rootful/rootless tweak packages and a separately published Demo Host IPA.
 
 ## Game integration limits
-Does not modify gameplay, account/server data, game files or network protocol; does not bypass anti-cheat or security controls. The game filter remains the placeholder com.example.bluearchive, not a verified Blue Archive bundle ID. The tweak entry point is inert; the OCR module does not acquire screenshots, and the overlay coordinator is not yet wired to Blue Archive. Actual in-game capture and Dialogue Replacement are not enabled.
+The standalone IPA only shows its floating panel inside its own app window. It does not capture another app's screen, access another process, modify game files, change server/gameplay behavior or bypass anti-cheat. The game filter remains the placeholder com.example.bluearchive, not a verified Blue Archive bundle ID. The tweak entry point is inert. Actual in-game text acquisition, overlay attachment and Dialogue Replacement are not enabled.
 
 ## Security
-Do not commit API keys, tokens, cookies or secrets. Credentials are stored in iOS Keychain; metadata/profile settings are stored separately without keys. A jailbroken device is not an environment with absolute secret protection. See SECURITY.md.
+Do not commit API keys, tokens, cookies or secrets. Credentials are stored in iOS Keychain; metadata/profile settings are stored separately without keys. A jailbroken device is not an environment with absolute secret protection. API usage may have separate quota or fees; follow provider age/account requirements.
 
 ## Build and test status
-The confirmed CI build #106 passed source contract tests and native unit tests, built both rootful and rootless tweak packages, and generated a structurally validated arm64 Demo Host IPA. The IPA has no embedded provisioning profile and must be re-signed for the target device. None of this is a substitute for an on-device launch and feature test.
+CI run #110 passed the source contract tests, native tests, rootful/rootless tweak builds and the separate Demo Host IPA packaging step. The latest UI changes are being validated in the current development build. Successful IPA packaging verifies archive structure and architecture only; device runtime still needs testing.
 
-See DEVELOPMENT.md, TECHNICAL_SPEC.md and tests/MANUAL_ACCEPTANCE.md for modules and limitations.
-
-See [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md) for the verified implementation and build state. Source-level features are not considered runtime-tested until validated on a jailbroken device.
+See DEVELOPMENT.md, TECHNICAL_SPEC.md, tests/MANUAL_ACCEPTANCE.md and IMPLEMENTATION_STATUS.md for modules and limitations.
