@@ -15,9 +15,11 @@ The Demo Host does not inject into another app, read another process, capture th
 
 No API key is bundled. Add a key only inside the demo app; it is stored using the app's Keychain access group.
 
-## Build
+## Build and installation
 
-The repository workflow builds an unsigned development IPA using Theos. The IPA must be signed with a provisioning profile for the target device before installation. A successful IPA packaging job verifies archive structure and binary presence, not on-device runtime behavior.
+GitHub Actions builds an arm64 iPhone IPA with bundle ID `com.kyo.gametranslator.demo` and minimum iOS version 14.0. The generated development IPA does not include an embedded provisioning profile and must be re-signed with a provisioning profile/certificate valid for the target device before installation.
+
+The CI checks the IPA archive, app bundle, Info.plist and executable architecture. A successful packaging job does not prove the app launches or that photo picker, Keychain, network providers and UI work on a physical device.
 
 ## Known limitations
 
