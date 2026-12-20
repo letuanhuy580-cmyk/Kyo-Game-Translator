@@ -85,6 +85,13 @@ class ProviderContractTests(unittest.TestCase):
         self.assertIn("configuration.URLCache = nil", self.provider)
         self.assertIn("NSURLSessionConfiguration ephemeralSessionConfiguration", self.provider)
 
+    def test_provider_is_retained_until_urlsession_completion(self):
+        self.assertIn("KGTHTTPTranslationProvider *retainedProvider = self", self.provider)
+        self.assertIn("KGTHTTPTranslationProvider *strongSelf = retainedProvider", self.provider)
+        callback = self.provider[self.provider.index("KGTHTTPTranslationProvider *retainedProvider = self"):]
+        self.assertNotIn("__weak typeof(self) weakSelf", callback)
+        self.assertNotIn("code:NSURLErrorCancelled", callback)
+
 class RoutingContractTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
