@@ -95,12 +95,12 @@
     self.translateButton.translatesAutoresizingMaskIntoConstraints = NO;
     self.translateButton.backgroundColor = [UIColor colorWithRed:0.19 green:0.42 blue:0.68 alpha:0.95];
     self.translateButton.layer.cornerRadius = 12.0;
-    self.translateButton.contentEdgeInsets = UIEdgeInsetsMake(13.0, 16.0, 13.0, 16.0);
     [self.translateButton setTitle:@"Translate" forState:UIControlStateNormal];
     [self.translateButton setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];
     self.translateButton.titleLabel.font = [UIFont systemFontOfSize:15.0 weight:UIFontWeightBold];
     [self.translateButton addTarget:self action:@selector(translateNow) forControlEvents:UIControlEventTouchUpInside];
     [stack addArrangedSubview:self.translateButton];
+    [self.translateButton.heightAnchor constraintGreaterThanOrEqualToConstant:46.0].active = YES;
 
     self.statusLabel = [self sectionLabel:@"READY"];
     self.statusLabel.numberOfLines = 0;
