@@ -84,7 +84,7 @@ static NSString * const KGTProviderAccountsDefaultsKey = @"KGTProviderAccountsV1
         return matches;
     }];
 
-    if (existingIndex == NSNotFound) {
+    if (existingIndex == (NSUInteger)NSNotFound) {
         [accounts addObject:account];
     } else {
         accounts[existingIndex] = account;
