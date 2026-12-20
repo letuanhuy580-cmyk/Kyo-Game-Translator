@@ -7,6 +7,13 @@
 *.pfx
 *.p12
 
+# Theos build outputs
+.theos/
+packages/
+artifacts/
+*.deb
+*.dylib
+
 # Runtime data
 *.log
 logs/
@@ -25,7 +32,7 @@ Thumbs.db
 .vscode/
 .idea/
 
-# Build outputs
+# Other build outputs
 bin/
 dist/
 build/
