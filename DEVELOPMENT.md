@@ -2,57 +2,60 @@
 
 ## Branch and build
 
-Development takes place on `dev/theos-scaffold`; the product/technical baseline remains on `main`.
+Development takes place on the development branch; the product and technical baseline remains on main.
 
-Requirements: macOS, Xcode command line tools, Theos, supported iOS SDK, `ldid`, `xz` and Debian packaging tools.
+Requirements: macOS, Xcode command line tools, Theos, supported iOS SDK, ldid, xz and Debian packaging tools.
 
-Rootful:
+Rootful build:
 ```sh
 make clean package FINALPACKAGE=1
 ```
 
-Rootless:
+Rootless build:
 ```sh
 make clean package FINALPACKAGE=1 THEOS_PACKAGE_SCHEME=rootless
 ```
 
-GitHub Actions builds both schemes and uploads a `.deb` artifact. Run `make clean` when changing package schemes.
+GitHub Actions builds both schemes. The artifact contains rootful and rootless Debian packages and standalone tweak libraries.
 
 ## Implemented scaffold modules
 
-- Theos Makefile, Debian metadata, inert tweak entry point and placeholder game filter.
-- Provider-neutral asynchronous translation pipeline.
-- HTTP provider adapter for OpenAI Chat Completions, Gemini generateContent, DeepL translate and a documented custom JSON response shape.
-- Keychain credential vault; provider account metadata and connection profiles stored separately from secrets.
-- API Manager UI to save credentials, create Quick/AI Context profiles and delete credentials/profiles.
-- Translation Studio UI for manual text tests using Quick, AI Context and two-stage Hybrid routing.
-- Premium Glass floating panel view and initial Settings screen.
-- Blue Archive compatibility adapter that fails closed while no version has been verified.
+- Theos tweak target and PreferenceLoader bundle target.
+- PreferenceLoader registers Kyo Game Translator in iOS Settings.
+- Settings root page opens Translation Studio and Engine / API Manager.
+- Provider-neutral asynchronous translation pipeline and Quick / AI Context / Hybrid routing.
+- HTTP provider adapter for OpenAI Chat Completions, Gemini generateContent, DeepL translate and the documented Custom JSON response shape.
+- Keychain credential vault; provider account metadata and connection profiles are stored separately from secrets.
+- API Manager supports multiple credentials, edit, delete, Quick and AI Context profiles, and explicit active profile selection.
+- Translation Studio supports manual text tests using Quick, AI Context and two-stage Hybrid routing.
+- Premium Glass floating panel view.
+- Blue Archive adapter fails closed while no game-version compatibility record has been verified.
 
 ## Provider request contract
 
-- OpenAI: Chat Completions endpoint; model identifier supplied by user.
-- Gemini: generateContent endpoint; API key sent using the `x-goog-api-key` header.
-- DeepL: API Free endpoint by default; user may provide a custom HTTPS endpoint for another account region/plan. The API Manager uses an internal `default` model label because this adapter does not send a model field to DeepL.
-- Custom: HTTPS POST JSON with `model`, `text`, `source_language`, `target_language`, and `mode`; Hybrid refinement also includes `quick_translation`. Response may return `translated_text` or `translation` (also supported under `data`).
-- Offline: shown as unavailable until a genuine local translation model/runtime is integrated.
+- OpenAI: Chat Completions endpoint; model identifier supplied by the account owner.
+- Gemini: generateContent endpoint; API key uses the x-goog-api-key header.
+- DeepL: API Free endpoint by default; custom HTTPS endpoint may be supplied for another plan/region. The internal default model label is not sent as a DeepL model field.
+- Custom: HTTPS POST JSON with model, text, source_language, target_language and mode; Hybrid refinement also includes quick_translation. Response may return translated_text or translation, also under data.
+- Offline is unavailable until a genuine local translation model/runtime is integrated.
 
-Provider/model capability discovery, quota/usage reporting and automated connection testing are not implemented yet. Model identifiers must be entered by the user and verified with the provider. Do not assume a free quota or supported language pair.
+Provider capability discovery, quota/usage reporting and automated connection testing are not implemented yet. Model identifiers and language support must be checked with the provider. DeepL handles normal translation but does not support contextual refinement in Hybrid; the Quick result is retained and refinement is reported as unavailable.
 
 ## Compatibility and safety boundary
 
-`KyoGameTranslator.plist` deliberately contains the placeholder `com.example.bluearchive`, not a verified Blue Archive bundle ID. Do not enable it in a game process until the exact bundle identifier and per-version compatibility are validated on a test device.
+The tweak filter deliberately contains the placeholder bundle identifier com.example.bluearchive, not a verified Blue Archive bundle ID. Do not enable it in a game process until the exact bundle identifier and per-version compatibility are validated on a test device.
 
 The tweak entry point is inert: it performs no hooks, process inspection, memory access, game modifications, network interception or anti-cheat bypass. Dialogue Replacement remains denied by the Blue Archive adapter until a real compatibility record exists.
 
 ## Not implemented / not verified
 
-- In-game UI presentation coordinator and actual Floating Panel window injection.
+- Runtime access to the Preference Bundle has not been tested on a jailbroken device.
+- In-game floating window coordinator and actual overlay presentation.
 - Actual text capture from Blue Archive and OCR engine.
 - Offline translation model.
 - Provider capability discovery, quota-aware policy and automated connection testing.
-- Active profile selection UI, full profile routing preferences and persistent translation cache/glossary/context history.
-- Runtime testing on a jailbroken iPhone.
+- Persistent translation cache/glossary/context history.
+- Active provider integration testing with real user-owned credentials.
 - Compatibility matrix for any Blue Archive release.
 
-A successful Theos build confirms compilation and package creation only. It does not confirm tweak injection, app compatibility, translation correctness or safe runtime behavior.
+A successful Theos build confirms compilation and package creation only. It does not confirm PreferenceLoader UI loading, tweak injection, app compatibility, translation correctness or safe runtime behavior.
