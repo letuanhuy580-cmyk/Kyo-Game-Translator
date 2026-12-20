@@ -2,6 +2,18 @@
 #import "../UI/KGTFloatingPanelView.h"
 #import "../Capture/KGTImageTranslationCoordinator.h"
 
+@interface KGTPassthroughView : UIView
+@end
+
+@implementation KGTPassthroughView
+- (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event {
+    UIView *hitView = [super hitTest:point withEvent:event];
+    // Let touches outside the panel and reopen bubble reach the game UI.
+    return hitView == self ? nil : hitView;
+}
+@end
+
+
 NSString * const KGTOverlayCoordinatorErrorDomain=@"com.kyo.gametranslator.overlay";
 @interface KGTOverlayCoordinator ()
 @property (nonatomic,strong,nullable) UIWindow *overlayWindow;
@@ -27,6 +39,7 @@ NSString * const KGTOverlayCoordinatorErrorDomain=@"com.kyo.gametranslator.overl
     if(@available(iOS 13.0,*)){if(hostWindow.windowScene){overlay=[[UIWindow alloc] initWithWindowScene:hostWindow.windowScene];}}
     if(!overlay){overlay=[[UIWindow alloc] initWithFrame:hostWindow.bounds];}
     UIViewController *root=[[UIViewController alloc] init];
+    root.view=[[KGTPassthroughView alloc] initWithFrame:hostWindow.bounds];
     root.view.backgroundColor=UIColor.clearColor; root.view.opaque=NO; root.view.userInteractionEnabled=YES;
     overlay.frame=hostWindow.bounds; overlay.rootViewController=root;
     overlay.windowLevel=hostWindow.windowLevel+1.0; overlay.backgroundColor=UIColor.clearColor;
