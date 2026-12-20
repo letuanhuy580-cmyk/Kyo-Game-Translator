@@ -299,7 +299,11 @@ class DemoHostTests(unittest.TestCase):
     def test_demo_host_build_is_packaged_and_structure_verified_in_ci(self):
         self.assertIn("make -C DemoHost clean package FINALPACKAGE=1", self.workflow)
         self.assertIn("Payload/KGTDemoHost.app", self.workflow)
-        self.assertIn("artifacts/**/*.ipa", self.workflow)
+        self.assertIn("name: Upload Demo Lab IPA", self.workflow)
+        self.assertIn("name: kyo-demo-lab-ipa", self.workflow)
+        self.assertIn("path: artifacts/demo-host/*.ipa", self.workflow)
+        self.assertIn("name: Upload tweak packages", self.workflow)
+        self.assertNotIn("artifacts/**/*.ipa", self.workflow)
 
 
 class ConsentAndCITests(unittest.TestCase):
