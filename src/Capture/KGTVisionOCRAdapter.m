@@ -38,8 +38,9 @@ NSString * const KGTVisionOCRAdapterErrorDomain = @"com.kyo.gametranslator.visio
 - (void)recognizeTextInImage:(UIImage *)image
            preferredLanguages:(NSArray<NSString *> *)preferredLanguages
                    completion:(KGTVisionOCRCompletion)completion {
-    CGImageRef cgImage = image.CGImage;
-    if (!image || !cgImage) {
+    UIImage *retainedImage = image;
+    CGImageRef cgImage = retainedImage.CGImage;
+    if (!retainedImage || !cgImage) {
         [self finishWithResults:nil
                           error:[self errorWithCode:KGTVisionOCRAdapterErrorInvalidImage
                                          description:@"The supplied image does not contain a CGImage."]
@@ -48,24 +49,28 @@ NSString * const KGTVisionOCRAdapterErrorDomain = @"com.kyo.gametranslator.visio
     }
 
     dispatch_async(self.recognitionQueue, ^{
+        @autoreleasepool {
+        (void)retainedImage; // Keep the CGImage owner alive until Vision finishes.
         VNRecognizeTextRequest *request = [[VNRecognizeTextRequest alloc] init];
-        request.recognitionLevel = VNRecognizeTextRequestRecognitionLevelAccurate;
+        request.recognitionLevel = VNRequestTextRecognitionLevelAccurate;
         request.usesLanguageCorrection = YES;
         request.minimumTextHeight = 0.012;
 
         if (preferredLanguages.count > 0) {
-            NSError *languageError = nil;
-            NSArray<NSString *> *supported =
-                [request supportedRecognitionLanguagesAndReturnError:&languageError];
-            if (supported.count > 0) {
-                NSMutableArray<NSString *> *selected = [NSMutableArray array];
-                for (NSString *language in preferredLanguages) {
-                    if ([supported containsObject:language]) {
-                        [selected addObject:language];
+            if (@available(iOS 15.0, *)) {
+                NSError *languageError = nil;
+                NSArray<NSString *> *supported =
+                    [request supportedRecognitionLanguagesAndReturnError:&languageError];
+                if (supported.count > 0) {
+                    NSMutableArray<NSString *> *selected = [NSMutableArray array];
+                    for (NSString *language in preferredLanguages) {
+                        if ([supported containsObject:language]) {
+                            [selected addObject:language];
+                        }
                     }
-                }
-                if (selected.count > 0) {
-                    request.recognitionLanguages = selected;
+                    if (selected.count > 0) {
+                        request.recognitionLanguages = selected;
+                    }
                 }
             }
         }
@@ -97,6 +102,7 @@ NSString * const KGTVisionOCRAdapterErrorDomain = @"com.kyo.gametranslator.visio
         }
 
         [self finishWithResults:[recognized copy] error:nil completion:completion];
+        }
     });
 }
 
