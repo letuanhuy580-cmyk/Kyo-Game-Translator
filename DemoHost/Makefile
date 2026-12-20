@@ -9,7 +9,6 @@ APPLICATION_NAME = KGTDemoHost
 KGTDemoHost_FILES = \
 	main.m \
 	KGTDemoHostAppDelegate.m \
-	KGTDemoHostHomeViewController.m \
 	../src/Core/KGTTranslationPipeline.m \
 	../src/Core/KGTTranslationService.m \
 	../src/Capture/KGTRecognizedText.m \
@@ -26,9 +25,8 @@ KGTDemoHost_FILES = \
 	../src/UI/KGTFloatingPanelView.m \
 	../src/Presentation/KGTOverlayCoordinator.m
 
-KGTDemoHost_FRAMEWORKS = Foundation UIKit Security Vision PhotosUI
+KGTDemoHost_FRAMEWORKS = Foundation UIKit Security Vision PhotosUI SafariServices
 KGTDemoHost_CFLAGS = -fobjc-arc -Wall -Wextra
 KGTDemoHost_RESOURCE_DIRS = Resources
 
 include $(THEOS_MAKE_PATH)/application.mk
-
