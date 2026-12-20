@@ -1,4 +1,4 @@
-THEOS ?= $(HOME)/theos
+THEOS_PACKAGE_FORMAT = ipa
 TARGET = iphone:clang:16.5:14.0
 ARCHS = arm64
 
@@ -32,4 +32,3 @@ KGTDemoHost_RESOURCE_DIRS = Resources
 
 include $(THEOS_MAKE_PATH)/application.mk
 
-THEOS_PACKAGE_FORMAT = ipa
