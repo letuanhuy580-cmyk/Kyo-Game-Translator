@@ -249,7 +249,9 @@ static void KGTBroadcastOCRDidUpdate(CFNotificationCenterRef center,
 - (void)scanRegionChanged {
     CGFloat width = MIN(self.scanWidthSlider.value, 1.0 - self.scanXSlider.value);
     CGFloat height = MIN(self.scanHeightSlider.value, 1.0 - self.scanYSlider.value);
-    self.scanWidthSlider.value = width;\n    self.scanHeightSlider.value = height;\n    self.scanRegion = CGRectMake(self.scanXSlider.value, self.scanYSlider.value, width, height);
+    self.scanWidthSlider.value = width;
+    self.scanHeightSlider.value = height;
+    self.scanRegion = CGRectMake(self.scanXSlider.value, self.scanYSlider.value, width, height);
 
     NSArray<UISlider *> *sliders = @[self.scanXSlider, self.scanYSlider, self.scanWidthSlider, self.scanHeightSlider];
     NSArray<NSString *> *titles = @[@"Vị trí ngang", @"Vị trí dọc từ mép trên", @"Chiều rộng", @"Chiều cao"];
