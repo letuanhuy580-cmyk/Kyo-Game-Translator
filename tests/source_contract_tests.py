@@ -176,7 +176,7 @@ class ImageTranslationCoordinatorTests(unittest.TestCase):
     def test_pipeline_connects_ocr_to_translation_modes(self):
         self.assertIn("KGTVisionOCRAdapter", self.impl)
         self.assertIn("KGTTranslationService", self.impl)
-        self.assertIn("KGTTranslationMode mode", self.header)
+        self.assertIn("mode:(KGTTranslationMode)mode", self.header)
 
     def test_hybrid_update_contract_exposes_final_state(self):
         self.assertIn("BOOL isFinal", self.header)
