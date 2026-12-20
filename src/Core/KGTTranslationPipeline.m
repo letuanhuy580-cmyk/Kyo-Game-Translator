@@ -30,12 +30,20 @@ NSString * const KGTTranslationPipelineErrorDomain = @"com.kyo.gametranslator.tr
 }
 
 - (void)translateText:(NSString *)text
-      sourceLanguage:(NSString *)sourceLanguage
+      sourceLanguage:(nullable NSString *)sourceLanguage
       targetLanguage:(NSString *)targetLanguage
                 mode:(KGTTranslationMode)mode
           completion:(void (^)(NSString * _Nullable, NSError * _Nullable))completion {
     NSString *normalizedText = [text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
     NSString *normalizedTarget = [targetLanguage stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+
+    if (normalizedText.length > 20000) {
+        NSError *error = [NSError errorWithDomain:KGTTranslationPipelineErrorDomain
+                                             code:KGTTranslationPipelineErrorInputTooLong
+                                         userInfo:@{NSLocalizedDescriptionKey: @"Text exceeds the 20,000-character request limit."}];
+        [self complete:completion translated:nil error:error];
+        return;
+    }
 
     if (normalizedText.length == 0 || normalizedTarget.length == 0) {
         NSError *error = [NSError errorWithDomain:KGTTranslationPipelineErrorDomain
