@@ -24,6 +24,22 @@ jobs:
       - name: Run source contract tests
         run: python3 tests/source_contract_tests.py
 
+      - name: Run native unit tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          xcrun --sdk macosx clang -fobjc-arc -fblocks -Wall -Wextra \
+            tests/native/KGTNativeTests.m \
+            src/Providers/KGTHTTPTranslationProvider.m \
+            src/APIManager/KGTProviderAccount.m \
+            src/APIManager/KGTCredentialVault.m \
+            src/Core/KGTTranslationPipeline.m \
+            src/APIManager/KGTConnectionProfile.m \
+            src/APIManager/KGTConnectionProfileStore.m \
+            -framework Foundation -framework Security \
+            -o "$RUNNER_TEMP/kgt-native-tests"
+          "$RUNNER_TEMP/kgt-native-tests"
+
       - name: Install build dependencies and Theos
         shell: bash
         run: |

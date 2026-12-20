@@ -10,7 +10,11 @@ FOUNDATION_EXPORT NSString * const KGTHTTPTranslationProviderErrorDomain;
 @interface KGTHTTPTranslationProvider : NSObject <KGTTranslationProviding>
 
 - (instancetype)initWithAccount:(KGTProviderAccount *)account
-                 credentialVault:(KGTCredentialVault *)credentialVault NS_DESIGNATED_INITIALIZER;
+                 credentialVault:(KGTCredentialVault *)credentialVault;
+
+- (instancetype)initWithAccount:(KGTProviderAccount *)account
+                 credentialVault:(KGTCredentialVault *)credentialVault
+            sessionConfiguration:(NSURLSessionConfiguration *)sessionConfiguration NS_DESIGNATED_INITIALIZER;
 
 - (instancetype)init NS_UNAVAILABLE;
 
