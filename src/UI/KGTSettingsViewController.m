@@ -40,7 +40,6 @@
     translateButton.translatesAutoresizingMaskIntoConstraints = NO;
     translateButton.backgroundColor = [UIColor colorWithRed:0.19 green:0.42 blue:0.68 alpha:0.95];
     translateButton.layer.cornerRadius = 12.0;
-    translateButton.contentEdgeInsets = UIEdgeInsetsMake(11.0, 15.0, 11.0, 15.0);
     [translateButton setTitle:@"Open Translation Studio" forState:UIControlStateNormal];
     [translateButton setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];
     translateButton.titleLabel.font = [UIFont systemFontOfSize:14.0 weight:UIFontWeightSemibold];
@@ -50,7 +49,6 @@
     apiButton.translatesAutoresizingMaskIntoConstraints = NO;
     apiButton.backgroundColor = [UIColor colorWithRed:0.16 green:0.32 blue:0.50 alpha:0.42];
     apiButton.layer.cornerRadius = 12.0;
-    apiButton.contentEdgeInsets = UIEdgeInsetsMake(11.0, 15.0, 11.0, 15.0);
     [apiButton setTitle:@"Manage API connections" forState:UIControlStateNormal];
     [apiButton setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];
     apiButton.titleLabel.font = [UIFont systemFontOfSize:14.0 weight:UIFontWeightSemibold];
@@ -61,6 +59,8 @@
     [card.contentView addSubview:sections];
     [card.contentView addSubview:translateButton];
     [card.contentView addSubview:apiButton];
+    [translateButton.heightAnchor constraintGreaterThanOrEqualToConstant:44.0].active = YES;
+    [apiButton.heightAnchor constraintGreaterThanOrEqualToConstant:44.0].active = YES;
 
     [NSLayoutConstraint activateConstraints:@[
         [card.leadingAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.leadingAnchor constant:18.0],
