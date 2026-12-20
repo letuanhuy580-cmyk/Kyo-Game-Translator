@@ -5,6 +5,7 @@
 #import "../Capture/KGTRecognizedText.h"
 #import "../Core/KGTTranslationService.h"
 #import "../Core/KGTTranslationProvider.h"
+#import "../UI/KGTAPIManagerViewController.h"
 
 #pragma mark - Editable region frames
 
@@ -88,8 +89,10 @@
 
 @interface KGTLiveTranslationFrameView : UIView
 @property (nonatomic, strong) UIVisualEffectView *glassView;
+@property (nonatomic, strong) UILabel *sourceLabel;
 @property (nonatomic, strong) UILabel *translationLabel;
 @property (nonatomic) BOOL showsEditingChrome;
+- (void)setOCRStatus:(NSString *)status recognizedText:(NSString *)text;
 - (void)setTranslation:(NSString *)text;
 - (void)setGlassLevel:(NSUInteger)level;
 @end
@@ -112,9 +115,18 @@
         _glassView.clipsToBounds = YES;
         [self addSubview:_glassView];
 
+        _sourceLabel = [[UILabel alloc] initWithFrame:CGRectZero];
+        _sourceLabel.translatesAutoresizingMaskIntoConstraints = NO;
+        _sourceLabel.text = @"OCR · Đang chờ văn bản trong vùng quét";
+        _sourceLabel.textColor = [UIColor colorWithWhite:1 alpha:0.78];
+        _sourceLabel.font = [UIFont systemFontOfSize:10.5 weight:UIFontWeightMedium];
+        _sourceLabel.textAlignment = NSTextAlignmentLeft;
+        _sourceLabel.numberOfLines = 2;
+        _sourceLabel.lineBreakMode = NSLineBreakByTruncatingTail;
+
         _translationLabel = [[UILabel alloc] initWithFrame:CGRectZero];
         _translationLabel.translatesAutoresizingMaskIntoConstraints = NO;
-        _translationLabel.text = @"Đang chờ văn bản trong khung quét…";
+        _translationLabel.text = @"Bản dịch sẽ xuất hiện tại đây.";
         _translationLabel.textColor = [UIColor colorWithWhite:1 alpha:0.98];
         _translationLabel.font = [UIFont systemFontOfSize:19 weight:UIFontWeightSemibold];
         _translationLabel.textAlignment = NSTextAlignmentCenter;
@@ -124,12 +136,20 @@
         _translationLabel.lineBreakMode = NSLineBreakByWordWrapping;
         _translationLabel.shadowColor = [UIColor colorWithWhite:0 alpha:0.5];
         _translationLabel.shadowOffset = CGSizeMake(0, 1);
-        [_glassView.contentView addSubview:_translationLabel];
+
+        UIStackView *contentStack = [[UIStackView alloc] initWithArrangedSubviews:@[_sourceLabel, _translationLabel]];
+        contentStack.translatesAutoresizingMaskIntoConstraints = NO;
+        contentStack.axis = UILayoutConstraintAxisVertical;
+        contentStack.alignment = UIStackViewAlignmentFill;
+        contentStack.distribution = UIStackViewDistributionFill;
+        contentStack.spacing = 4.0;
+        [_glassView.contentView addSubview:contentStack];
         [NSLayoutConstraint activateConstraints:@[
-            [_translationLabel.leadingAnchor constraintEqualToAnchor:_glassView.contentView.leadingAnchor constant:10],
-            [_translationLabel.trailingAnchor constraintEqualToAnchor:_glassView.contentView.trailingAnchor constant:-10],
-            [_translationLabel.topAnchor constraintEqualToAnchor:_glassView.contentView.topAnchor constant:7],
-            [_translationLabel.bottomAnchor constraintEqualToAnchor:_glassView.contentView.bottomAnchor constant:-7]
+            [contentStack.leadingAnchor constraintEqualToAnchor:_glassView.contentView.leadingAnchor constant:11],
+            [contentStack.trailingAnchor constraintEqualToAnchor:_glassView.contentView.trailingAnchor constant:-11],
+            [contentStack.topAnchor constraintEqualToAnchor:_glassView.contentView.topAnchor constant:8],
+            [contentStack.bottomAnchor constraintEqualToAnchor:_glassView.contentView.bottomAnchor constant:-8],
+            [_sourceLabel.heightAnchor constraintLessThanOrEqualToConstant:30]
         ]];
         _glassView.alpha = 0.86;
         self.layer.cornerRadius = 13;
@@ -138,8 +158,16 @@
     return self;
 }
 
+- (void)setOCRStatus:(NSString *)status recognizedText:(NSString *)text {
+    NSString *safeStatus = status.length > 0 ? status : @"Đang chờ văn bản trong vùng quét";
+    NSString *safeText = [text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+    self.sourceLabel.text = safeText.length > 0
+        ? [NSString stringWithFormat:@"OCR · %@\n%@", safeStatus, safeText]
+        : [NSString stringWithFormat:@"OCR · %@", safeStatus];
+}
+
 - (void)setTranslation:(NSString *)text {
-    self.translationLabel.text = text.length > 0 ? text : @"Không tìm thấy văn bản trong vùng quét.";
+    self.translationLabel.text = text.length > 0 ? text : @"Chưa có bản dịch.";
 }
 
 - (void)setGlassLevel:(NSUInteger)level {
@@ -198,6 +226,7 @@
 @property (nonatomic, weak) UIWindow *hostWindow;
 @property (nonatomic, strong) UIWindow *overlayWindow;
 @property (nonatomic, strong) KGTLiveOverlayRootView *rootView;
+@property (nonatomic, strong) UIViewController *rootController;
 @property (nonatomic, strong) KGTLiveRegionFrameView *scanFrame;
 @property (nonatomic, strong) KGTLiveTranslationFrameView *translationFrame;
 @property (nonatomic, strong) UIVisualEffectView *toolbar;
@@ -205,6 +234,7 @@
 @property (nonatomic, strong) UIButton *scanButton;
 @property (nonatomic, strong) UIButton *speechButton;
 @property (nonatomic, strong) UIButton *glassButton;
+@property (nonatomic, strong) UIButton *apiButton;
 @property (nonatomic, strong) UIButton *unlockBubble;
 @property (nonatomic, strong) KGTVisionOCRAdapter *ocrAdapter;
 @property (nonatomic, strong) KGTTranslationService *translationService;
@@ -267,6 +297,7 @@
 
     UIViewController *rootController = [[UIViewController alloc] init];
     rootController.view = self.rootView;
+    self.rootController = rootController;
     overlay.frame = hostWindow.bounds;
     overlay.rootViewController = rootController;
     overlay.windowLevel = hostWindow.windowLevel + 2.0;
@@ -333,19 +364,21 @@
     self.scanButton = [self toolbarButtonWithTitle:@"Quét: Bật" action:@selector(toggleScanning)];
     self.speechButton = [self toolbarButtonWithTitle:@"Đọc: Tắt" action:@selector(toggleSpeech)];
     self.glassButton = [self toolbarButtonWithTitle:@"Kính: 86%" action:@selector(cycleGlass)];
+    self.apiButton = [self toolbarButtonWithTitle:@"Dịch vụ" action:@selector(openAPIManager)];
     [stack addArrangedSubview:self.lockButton];
     [stack addArrangedSubview:self.scanButton];
     [stack addArrangedSubview:self.speechButton];
     [stack addArrangedSubview:self.glassButton];
+    [stack addArrangedSubview:self.apiButton];
 
     UIButton *bubble = [UIButton buttonWithType:UIButtonTypeSystem];
     bubble.backgroundColor = [UIColor colorWithRed:0.09 green:0.23 blue:0.39 alpha:0.96];
     bubble.layer.cornerRadius = 23;
     bubble.layer.borderWidth = 1;
     bubble.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.35].CGColor;
-    [bubble setTitle:@"K" forState:UIControlStateNormal];
+    [bubble setTitle:@"KYO" forState:UIControlStateNormal];
     [bubble setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];
-    bubble.titleLabel.font = [UIFont systemFontOfSize:17 weight:UIFontWeightBold];
+    bubble.titleLabel.font = [UIFont systemFontOfSize:11 weight:UIFontWeightHeavy];
     bubble.accessibilityLabel = @"Mở khóa và chỉnh khung dịch";
     [bubble addTarget:self action:@selector(unlockFromBubble) forControlEvents:UIControlEventTouchUpInside];
     [self.rootView addSubview:bubble];
@@ -375,13 +408,13 @@
                                              self.translationNormalizedRect.origin.y * bounds.size.height,
                                              self.translationNormalizedRect.size.width * bounds.size.width,
                                              self.translationNormalizedRect.size.height * bounds.size.height);
-    CGFloat barWidth = MIN(360.0, MAX(250.0, bounds.size.width - 20.0));
+    CGFloat barWidth = MIN(460.0, MAX(300.0, bounds.size.width - 20.0));
     self.toolbar.frame = CGRectMake((bounds.size.width - barWidth) / 2.0,
                                     MAX(8.0, self.rootView.safeAreaInsets.top + 7.0),
                                     barWidth, 44.0);
     self.unlockBubble.frame = CGRectMake(12.0,
                                          MAX(12.0, bounds.size.height - self.rootView.safeAreaInsets.bottom - 58.0),
-                                         46.0, 46.0);
+                                         58.0, 38.0);
 }
 
 - (CGRect)normalizedRectForFrame:(CGRect)frame {
@@ -456,6 +489,19 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
     [self setLocked:!self.locked];
 }
 
+- (void)openAPIManager {
+    if (!NSThread.isMainThread) {
+        dispatch_async(dispatch_get_main_queue(), ^{ [self openAPIManager]; });
+        return;
+    }
+    if (!self.rootController || self.rootController.presentedViewController) return;
+    KGTAPIManagerViewController *manager =
+        [[KGTAPIManagerViewController alloc] initWithStyle:UITableViewStyleInsetGrouped];
+    UINavigationController *navigation = [[UINavigationController alloc] initWithRootViewController:manager];
+    navigation.modalPresentationStyle = UIModalPresentationFullScreen;
+    [self.rootController presentViewController:navigation animated:YES completion:nil];
+}
+
 - (void)unlockFromBubble {
     [self setLocked:NO];
 }
@@ -528,12 +574,13 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
 - (void)captureAndRecognize {
     if (!self.scanning || self.ocrInFlight || !self.hostWindow ||
         UIApplication.sharedApplication.applicationState != UIApplicationStateActive) return;
+    [self.translationFrame setOCRStatus:@"Đang quét vùng đã chọn…" recognizedText:self.lastRecognizedText];
 
     // Snapshot the original game window, not the higher-level overlay window.
     // This prevents the translated text from being fed back into the OCR loop.
     UIImage *snapshot = [self snapshotOfHostWindow];
     if (!snapshot) {
-        [self.translationFrame setTranslation:@"Không chụp được khung game. Game có thể dùng lớp hình ảnh không hỗ trợ."];
+        [self.translationFrame setOCRStatus:@"Không lấy được khung hình từ cửa sổ game" recognizedText:self.lastRecognizedText];
         return;
     }
 
@@ -550,7 +597,10 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
         typeof(self) strongSelf = weakSelf;
         if (!strongSelf) return;
         strongSelf.ocrInFlight = NO;
-        if (error) return;
+        if (error) {
+            [strongSelf.translationFrame setOCRStatus:error.localizedDescription ?: @"Vision OCR gặp lỗi" recognizedText:strongSelf.lastRecognizedText];
+            return;
+        }
 
         NSArray<KGTRecognizedText *> *ordered = [(results ?: @[]) sortedArrayUsingComparator:
             ^NSComparisonResult(KGTRecognizedText *left, KGTRecognizedText *right) {
@@ -571,11 +621,15 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
         NSString *text = [lines componentsJoinedByString:@"\n"];
         if (text.length == 0) {
             strongSelf.lastRecognizedText = @"";
-            [strongSelf.translationFrame setTranslation:@"Chưa phát hiện chữ trong vùng quét."];
+            [strongSelf.translationFrame setOCRStatus:@"Chưa phát hiện chữ trong vùng quét" recognizedText:nil];
             return;
         }
-        if ([text isEqualToString:strongSelf.lastRecognizedText]) return;
+        if ([text isEqualToString:strongSelf.lastRecognizedText]) {
+            [strongSelf.translationFrame setOCRStatus:@"Đang hoạt động · nội dung chưa thay đổi" recognizedText:text];
+            return;
+        }
         strongSelf.lastRecognizedText = text;
+        [strongSelf.translationFrame setOCRStatus:@"Đã nhận chữ · đang dịch…" recognizedText:text];
         [strongSelf translateChangedText:text];
     }];
 }
@@ -609,7 +663,9 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
                     [strongSelf.speechSynthesizer speakUtterance:utterance];
                 }
             } else {
-                [strongSelf.translationFrame setTranslation:error.localizedDescription ?: @"Dịch thất bại. Kiểm tra cấu hình API."];
+                [strongSelf.translationFrame setOCRStatus:
+                    [NSString stringWithFormat:@"OCR đã chạy · Dịch chưa thành công: %@", error.localizedDescription ?: @"Kiểm tra cấu hình dịch vụ"]
+                    recognizedText:text];
             }
         }
 
@@ -634,6 +690,8 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
     self.scanFrame = nil;
     self.translationFrame = nil;
     self.toolbar = nil;
+    self.rootController = nil;
+    self.apiButton = nil;
     self.hostWindow = nil;
 }
 
