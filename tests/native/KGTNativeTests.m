@@ -9,6 +9,7 @@
 static NSData *gResponseData;
 static NSInteger gStatusCode = 200;
 static NSURLRequest *gLastRequest;
+static NSData *gLastRequestBody;
 
 @interface KGTMockURLProtocol : NSURLProtocol
 + (void)setStatus:(NSInteger)status json:(NSDictionary *)json;
@@ -20,12 +21,33 @@ static NSURLRequest *gLastRequest;
 + (void)setStatus:(NSInteger)status json:(NSDictionary *)json {
     NSError *error=nil; NSData *data=[NSJSONSerialization dataWithJSONObject:json options:0 error:&error];
     NSCAssert(data && !error, @"Could not serialize mocked provider response");
-    @synchronized(self){gStatusCode=status;gResponseData=data;gLastRequest=nil;}
+    @synchronized(self){gStatusCode=status;gResponseData=data;gLastRequest=nil;gLastRequestBody=nil;}
 }
 + (NSURLRequest *)lastRequest { @synchronized(self){return gLastRequest;} }
 - (void)startLoading {
     NSData *data=nil; NSInteger status=200;
-    @synchronized(KGTMockURLProtocol.class){gLastRequest=[self.request copy];data=gResponseData;status=gStatusCode;}
+    NSMutableURLRequest *captured=[self.request mutableCopy];
+    NSData *capturedBody=captured.HTTPBody;
+    NSInputStream *bodyStream=captured.HTTPBodyStream;
+    if(!capturedBody && bodyStream){
+        [bodyStream open];
+        NSMutableData *buffer=[NSMutableData data];
+        uint8_t chunk[2048];
+        NSInteger count=0;
+        while((count=[bodyStream read:chunk maxLength:sizeof(chunk)])>0){
+            [buffer appendBytes:chunk length:(NSUInteger)count];
+        }
+        [bodyStream close];
+        capturedBody=[buffer copy];
+        captured.HTTPBody=capturedBody;
+        captured.HTTPBodyStream=nil;
+    }
+    @synchronized(KGTMockURLProtocol.class){
+        gLastRequest=[captured copy];
+        gLastRequestBody=capturedBody;
+        data=gResponseData;
+        status=gStatusCode;
+    }
     NSHTTPURLResponse *response=[[NSHTTPURLResponse alloc] initWithURL:self.request.URL statusCode:status HTTPVersion:@"HTTP/1.1" headerFields:@{@"Content-Type":@"application/json"}];
     [self.client URLProtocol:self didReceiveResponse:response cacheStoragePolicy:NSURLCacheStorageNotAllowed];
     if(data.length)[self.client URLProtocol:self didLoadData:data];
@@ -53,9 +75,13 @@ static KGTHTTPTranslationProvider *MakeProvider(NSString *provider, NSString *mo
         credentialVault:[[KGTTestVault alloc] init] sessionConfiguration:configuration];
 }
 static NSDictionary *LastBody(void) {
-    NSData *data=KGTMockURLProtocol.lastRequest.HTTPBody; NSError *error=nil;
+    NSData *data=nil;
+    @synchronized(KGTMockURLProtocol.class){data=gLastRequestBody;}
+    NSCAssert(data.length>0, @"Mock URLProtocol did not capture an HTTP body.");
+    NSError *error=nil;
     NSDictionary *json=[NSJSONSerialization JSONObjectWithData:data options:0 error:&error];
-    NSCAssert(json && !error, @"Request body was not valid JSON");return json;
+    NSCAssert(json && !error, @"Request body was not valid JSON: %@", error);
+    return json;
 }
 static NSString *CallProvider(KGTHTTPTranslationProvider *provider,NSError **outError) {
     dispatch_semaphore_t sem=dispatch_semaphore_create(0);__block NSString *result=nil;__block NSError *failure=nil;
