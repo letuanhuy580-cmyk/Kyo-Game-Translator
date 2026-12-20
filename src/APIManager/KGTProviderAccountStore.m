@@ -38,6 +38,15 @@ static NSString * const KGTProviderAccountsDefaultsKey = @"KGTProviderAccountsV1
     return nil;
 }
 
+- (KGTProviderAccount *)accountForCredentialIdentifier:(NSString *)credentialIdentifier {
+    for (KGTProviderAccount *account in [self allAccounts]) {
+        if ([account.credentialIdentifier isEqualToString:credentialIdentifier]) {
+            return account;
+        }
+    }
+    return nil;
+}
+
 - (BOOL)persistAccounts:(NSArray<KGTProviderAccount *> *)accounts error:(NSError **)error {
     NSMutableArray *representations = [NSMutableArray arrayWithCapacity:accounts.count];
     for (KGTProviderAccount *account in accounts) {
