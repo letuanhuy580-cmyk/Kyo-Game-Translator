@@ -211,6 +211,19 @@ class OverlayContractTests(unittest.TestCase):
     def test_overlay_does_not_steal_key_window(self):
         self.assertNotIn("makeKeyAndVisible", self.coordinator)
 
+    def test_overlay_connects_caller_image_to_ocr_translation_and_panel(self):
+        header = source("src/Presentation/KGTOverlayCoordinator.h")
+        self.assertIn("translateImage:(UIImage *)image", header)
+        self.assertIn("KGTImageTranslationCoordinator", self.coordinator)
+        self.assertIn("translateImage:image", self.coordinator)
+        self.assertIn("setTranslatedText:displayText originalText:recognizedText", self.coordinator)
+
+    def test_overlay_does_not_create_its_own_screen_capture(self):
+        for forbidden in ("RPScreenRecorder", "UIScreen.mainScreen.snapshotView", "CGWindowListCreateImage"):
+            with self.subTest(api=forbidden):
+                self.assertNotIn(forbidden, self.coordinator)
+
+
 
 class ConsentAndCITests(unittest.TestCase):
     @classmethod
