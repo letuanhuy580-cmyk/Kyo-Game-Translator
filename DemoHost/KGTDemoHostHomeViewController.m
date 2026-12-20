@@ -153,7 +153,7 @@
 - (void)toggleOverlayPreview {
     if (self.overlayCoordinator.isAttached) {
         [self.overlayCoordinator detach];
-        [self.overlayButton setTitle:@"Floating Panel Preview\nShow a draggable glass panel inside this demo app" forState:UIControlState.normal];
+        [self.overlayButton setTitle:@"Floating Panel Preview\nShow a draggable glass panel inside this demo app" forState:UIControlStateNormal];
         return;
     }
 
@@ -168,7 +168,7 @@
     [self.overlayCoordinator setTranslatedText:@"Sensei, the translation panel is running in the demo sandbox."
                                     originalText:@"先生、翻訳パネルはデモ環境で動作しています。"];
     [self.overlayCoordinator setPanelVisible:YES];
-    [self.overlayButton setTitle:@"Hide Floating Panel Preview\nTap again to close the in-app panel" forState:UIControlState.normal];
+    [self.overlayButton setTitle:@"Hide Floating Panel Preview\nTap again to close the in-app panel" forState:UIControlStateNormal];
 }
 
 - (void)showMessage:(NSString *)title message:(NSString *)message {
