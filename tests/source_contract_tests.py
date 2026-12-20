@@ -330,14 +330,13 @@ class DemoHostTests(unittest.TestCase):
                 self.assertNotIn(forbidden, self.translator)
         self.assertIn("Chưa đọc trực tiếp màn hình Blue Archive", self.translator)
 
-    def test_demo_host_build_is_packaged_and_structure_verified_in_ci(self):
-        self.assertIn("make -C DemoHost clean package FINALPACKAGE=1", self.workflow)
-        self.assertIn("Payload/KGTDemoHost.app", self.workflow)
-        self.assertIn("name: Upload Demo Lab IPA", self.workflow)
-        self.assertIn("name: kyo-demo-lab-ipa", self.workflow)
-        self.assertIn("path: artifacts/demo-host/*.ipa", self.workflow)
+    def test_jailbreak_workflow_builds_only_rootful_and_rootless_artifacts(self):
+        self.assertIn("name: Build rootful package", self.workflow)
+        self.assertIn("name: Build rootless package", self.workflow)
         self.assertIn("name: Upload tweak packages", self.workflow)
-        self.assertNotIn("artifacts/**/*.ipa", self.workflow)
+        self.assertNotIn("Build standalone Demo Host IPA", self.workflow)
+        self.assertNotIn("Upload Demo Lab IPA", self.workflow)
+        self.assertNotIn("DemoHost/packages", self.workflow)
 
 
 class ConsentAndCITests(unittest.TestCase):
