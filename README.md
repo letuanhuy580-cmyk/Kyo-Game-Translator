@@ -1,39 +1,40 @@
 # Kyo Game Translator
 
-Design target: V1.0. Development branch: dev/theos-scaffold.
-Platform: iOS jailbreak. First game target: Blue Archive.
-Release outputs: tweak dylib and deb, plus a separate standalone Demo Host IPA for safe UI/service testing.
+Development branch: `dev/theos-scaffold`. Target platform: jailbroken iOS. Default translation language: Vietnamese.
 
-Kyo Game Translator is designed to translate game text into Vietnamese with a small floating panel. The development demo now prioritizes one simple flow: enter or paste text → tap Dịch ngay → copy or show the translation in an in-app floating panel.
+## Runtime flow
 
-## Product decisions
-- Premium Glass UI: dark navy and translucent glass.
-- Vietnamese is the default and fixed target language in the simple translation screen.
-- Primary mode: Quick. AI Context and Hybrid remain advanced routing options in the underlying engine, not required controls on the main screen.
-- Display targets: floating panel and presentation-layer text replacement only where compatible and tested.
-- Provider targets: OpenAI API, Gemini, DeepL, Custom HTTPS API and a future Offline engine.
-- BYOK credentials are stored in iOS Keychain; fallback is explicitly user-authorized.
-- Languages, models, quotas and pricing depend on provider capabilities and account terms. Offline translation requires a real local model.
+Kyo is a visual, read-only game translator. After the tweak is injected into a supported game process, it adds two independent on-screen regions:
 
-## Current source scaffold
-- Theos tweak target and PreferenceLoader bundle target.
-- Simplified Vietnamese quick-translation UI with one source-text box, one Dịch ngay button, copy and in-app floating-panel preview.
-- Optional photo-picker OCR is secondary; it extracts text from an image explicitly selected by the user.
-- Guided API setup for OpenAI, Gemini and DeepL; the app opens official provider help/key pages, then accepts a key and required Model ID.
-- Saving a provider credential automatically creates and selects a Quick → Vietnamese profile.
-- Keychain Credential Vault, provider account store and connection profile store.
-- HTTP adapters for OpenAI Chat Completions, Gemini generateContent, DeepL translate and Custom HTTPS JSON API.
-- Draggable, pinch-resizable, collapsible Premium Glass panel and explicit host-window overlay coordinator.
-- Blue Archive adapter remains fail-closed; the tweak entry point is still inert.
-- GitHub Actions builds rootful/rootless tweak packages and a separately published Demo Host IPA.
+1. **Scan region** — move and pinch-resize it over the text that should be read.
+2. **Translation region** — move and pinch-resize it independently; it starts aligned with the scan region and displays the Vietnamese result on a translucent glass background.
 
-## Game integration limits
-The standalone IPA only shows its floating panel inside its own app window. It does not capture another app's screen, access another process, modify game files, change server/gameplay behavior or bypass anti-cheat. The game filter remains the placeholder com.example.bluearchive, not a verified Blue Archive bundle ID. The tweak entry point is inert. Actual in-game text acquisition, overlay attachment and Dialogue Replacement are not enabled.
+The live runtime takes an in-memory image of the host game's own `UIWindow`, crops only the selected scan region, runs Apple Vision OCR, and translates only when the recognized source text changes. The capture is taken from the host game window before the separate, higher-level translation overlay is drawn, avoiding OCR feedback from the translation itself.
 
-## Security
-Do not commit API keys, tokens, cookies or secrets. Credentials are stored in iOS Keychain; metadata/profile settings are stored separately without keys. A jailbroken device is not an environment with absolute secret protection. API usage may have separate quota or fees; follow provider age/account requirements.
+The small toolbar includes:
+- **Khóa / Mở khóa** — freezes both regions and hides editing controls. While locked, taps inside the translation region are consumed to avoid activating game controls underneath; taps outside that region pass through to the game. A small K bubble reopens editing.
+- **Quét** — pauses or resumes the periodic scan.
+- **Đọc** — optionally reads new Vietnamese translations with iOS speech.
+- **Kính** — cycles the glass overlay opacity.
 
-## Build and test status
-CI run #110 passed the source contract tests, native tests, rootful/rootless tweak builds and the separate Demo Host IPA packaging step. The latest UI changes are being validated in the current development build. Successful IPA packaging verifies archive structure and architecture only; device runtime still needs testing.
+## Current implementation boundaries
 
-See DEVELOPMENT.md, TECHNICAL_SPEC.md, tests/MANUAL_ACCEPTANCE.md and IMPLEMENTATION_STATUS.md for modules and limitations.
+- The game integration is visual only: no gameplay methods are hooked, no game memory is read or written, no game files or server behavior are changed, and no anti-cheat or platform protection is bypassed.
+- Screen acquisition uses the public UIKit `drawViewHierarchyInRect:afterScreenUpdates:` API on the host window. Some games (especially renderers that do not expose their content to UIKit snapshots) may return a blank or incomplete image. This is a device/game-specific compatibility check, not something the build can guarantee.
+- The runtime uses a 1.25-second capture interval. OCR is limited to the selected region; translation requests are deduplicated while the recognized text remains unchanged.
+- Provider credentials and Quick → Vietnamese profiles are still configured through the existing API Manager and Keychain-backed credential vault. A Quick profile must be configured before live translation can succeed.
+- The standalone Demo Host IPA remains a UI/service sandbox. It cannot read another app's screen and is not the injected game build.
+
+## Injection target
+
+The current `KyoGameTranslator.plist` still contains the old placeholder bundle filter `com.example.bluearchive`; it is **not** configured for an arbitrary test game. The generic `KyoGameTranslator.dylib` can be built for a manually selected test process, but a package intended for normal tweak-loader installation must be rebuilt with the test game's actual bundle identifier. Do not install the placeholder-filtered package expecting it to attach to another game.
+
+## Providers and credentials
+
+Supported provider adapters: OpenAI Chat Completions, Google Gemini, DeepL, and Custom HTTPS JSON API. Offline translation remains unavailable until a local model is bundled. API usage may have provider quotas or fees; follow provider age/account requirements. Never commit keys, tokens, cookies, or secrets. A jailbroken device cannot guarantee absolute secret protection.
+
+## Build outputs
+
+GitHub Actions builds rootful and rootless tweak packages and extracts the corresponding `KyoGameTranslator.dylib`. It also builds a separate Demo Host IPA. Build success verifies compile/package structure; it does not prove that a particular game's renderer can be captured or that a specific jailbreak/injection tool can load the binary on-device.
+
+See `DEVELOPMENT.md`, `TECHNICAL_SPEC.md`, `tests/MANUAL_ACCEPTANCE.md`, and `IMPLEMENTATION_STATUS.md` for additional project notes.
