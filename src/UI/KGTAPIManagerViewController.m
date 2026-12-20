@@ -193,30 +193,45 @@ static NSString * const KGTProviderOffline = @"offline";
 }
 
 - (void)showAddAccountFormForProvider:(NSString *)providerIdentifier {
+    [self showAccountFormForProvider:providerIdentifier existingAccount:nil];
+}
+
+- (void)showEditAccountFormForAccount:(KGTProviderAccount *)account {
+    [self showAccountFormForProvider:account.providerIdentifier existingAccount:account];
+}
+
+- (void)showAccountFormForProvider:(NSString *)providerIdentifier existingAccount:(KGTProviderAccount *)existingAccount {
     NSString *providerTitle = [self titleForProvider:providerIdentifier];
-    UIAlertController *form = [UIAlertController alertControllerWithTitle:[NSString stringWithFormat:@"Add %@", providerTitle]
-                                                                   message:@"The API key is stored in Keychain. Do not paste a key into GitHub or a source file."
+    NSString *formTitle = existingAccount ? @"Edit connection" : [NSString stringWithFormat:@"Add %@", providerTitle];
+    NSString *formMessage = existingAccount
+        ? @"Leave the API key blank to keep the currently stored Keychain credential."
+        : @"The API key is stored in Keychain. Do not paste a key into GitHub or a source file.";
+    UIAlertController *form = [UIAlertController alertControllerWithTitle:formTitle
+                                                                   message:formMessage
                                                             preferredStyle:UIAlertControllerStyleAlert];
 
     [form addTextFieldWithConfigurationHandler:^(UITextField *field) {
         field.placeholder = @"Connection name (e.g. Main)";
+        field.text = existingAccount.displayName;
         field.autocapitalizationType = UITextAutocapitalizationTypeWords;
         field.clearButtonMode = UITextFieldViewModeWhileEditing;
     }];
     [form addTextFieldWithConfigurationHandler:^(UITextField *field) {
         field.placeholder = @"Model identifier";
+        field.text = existingAccount.modelIdentifier;
         field.autocapitalizationType = UITextAutocapitalizationTypeNone;
         field.autocorrectionType = UITextAutocorrectionTypeNo;
         field.clearButtonMode = UITextFieldViewModeWhileEditing;
     }];
     [form addTextFieldWithConfigurationHandler:^(UITextField *field) {
         field.placeholder = [providerIdentifier isEqualToString:KGTProviderCustom] ? @"HTTPS endpoint (required)" : @"Custom HTTPS endpoint (optional)";
+        field.text = existingAccount.endpointURLString;
         field.keyboardType = UIKeyboardTypeURL;
         field.autocapitalizationType = UITextAutocapitalizationTypeNone;
         field.autocorrectionType = UITextAutocorrectionTypeNo;
     }];
     [form addTextFieldWithConfigurationHandler:^(UITextField *field) {
-        field.placeholder = @"API key";
+        field.placeholder = existingAccount ? @"New API key (leave blank to keep current)" : @"API key";
         field.secureTextEntry = YES;
         field.autocapitalizationType = UITextAutocapitalizationTypeNone;
         field.autocorrectionType = UITextAutocorrectionTypeNo;
@@ -236,8 +251,9 @@ static NSString * const KGTProviderOffline = @"offline";
         NSString *endpoint = [form.textFields[2].text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
         NSString *key = [form.textFields[3].text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
 
-        if (name.length == 0 || model.length == 0 || key.length == 0) {
-            [self showMessage:@"Missing information" message:@"Connection name, model identifier and API key are required."];
+        if (name.length == 0 || model.length == 0 || (!existingAccount && key.length == 0)) {
+            [self showMessage:@"Missing information"
+                      message:@"Connection name and model are required. A new connection also needs an API key."];
             return;
         }
         if ([providerIdentifier isEqualToString:KGTProviderCustom] && endpoint.length == 0) {
@@ -245,13 +261,9 @@ static NSString * const KGTProviderOffline = @"offline";
             return;
         }
 
-        NSString *credentialIdentifier = NSUUID.UUID.UUIDString;
-        NSString *accountIdentifier = [NSString stringWithFormat:@"%@-%@", providerIdentifier, NSUUID.UUID.UUIDString];
-        NSError *error = nil;
-        if (![self.credentialVault storeCredential:key forIdentifier:credentialIdentifier error:&error]) {
-            [self showMessage:@"Keychain error" message:error.localizedDescription ?: @"Unable to store the API key."];
-            return;
-        }
+        NSString *credentialIdentifier = existingAccount ? existingAccount.credentialIdentifier : NSUUID.UUID.UUIDString;
+        NSString *accountIdentifier = existingAccount ? existingAccount.accountIdentifier :
+            [NSString stringWithFormat:@"%@-%@", providerIdentifier, NSUUID.UUID.UUIDString];
 
         KGTProviderAccount *account = [[KGTProviderAccount alloc]
             initWithAccountIdentifier:accountIdentifier
@@ -260,17 +272,47 @@ static NSString * const KGTProviderOffline = @"offline";
             credentialIdentifier:credentialIdentifier
             modelIdentifier:model
             endpointURLString:endpoint.length > 0 ? endpoint : nil
-            enabled:YES];
+            enabled:existingAccount ? existingAccount.isEnabled : YES];
 
-        if (!account || ![self.accountStore saveAccount:account error:&error]) {
-            [self.credentialVault deleteCredentialForIdentifier:credentialIdentifier error:nil];
-            [self showMessage:@"Could not save connection"
-                      message:error.localizedDescription ?: @"Check that any custom endpoint uses HTTPS."];
+        if (!account) {
+            [self showMessage:@"Invalid connection" message:@"The endpoint must be a valid HTTPS URL."];
             return;
         }
 
+        NSError *error = nil;
+        if (key.length > 0 && ![self.credentialVault storeCredential:key forIdentifier:credentialIdentifier error:&error]) {
+            [self showMessage:@"Keychain error" message:error.localizedDescription ?: @"Unable to store the API key."];
+            return;
+        }
+
+        if (![self.accountStore saveAccount:account error:&error]) {
+            if (!existingAccount) {
+                [self.credentialVault deleteCredentialForIdentifier:credentialIdentifier error:nil];
+            }
+            [self showMessage:@"Could not save connection"
+                      message:error.localizedDescription ?: @"Unable to persist provider settings."];
+            return;
+        }
+
+        if (existingAccount) {
+            for (KGTConnectionProfile *profile in [self.profileStore allProfiles]) {
+                if ([profile.credentialIdentifier isEqualToString:credentialIdentifier]) {
+                    KGTConnectionProfile *updatedProfile = [[KGTConnectionProfile alloc]
+                        initWithProfileIdentifier:profile.profileIdentifier
+                        providerIdentifier:providerIdentifier
+                        credentialIdentifier:credentialIdentifier
+                        modelIdentifier:model
+                        role:profile.role
+                        enabled:profile.isEnabled];
+                    [self.profileStore saveProfile:updatedProfile error:nil];
+                }
+            }
+        }
+
         [self.tableView reloadData];
-        [self askForProfileRoleForAccount:account];
+        if (!existingAccount) {
+            [self askForProfileRoleForAccount:account];
+        }
     }]];
     [form addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
     [self presentViewController:form animated:YES completion:nil];
@@ -327,6 +369,11 @@ static NSString * const KGTProviderOffline = @"offline";
     UIAlertController *actions = [UIAlertController alertControllerWithTitle:account.displayName
                                                                       message:[NSString stringWithFormat:@"%@ · %@\nAPI key: stored securely (hidden)", account.providerIdentifier, account.modelIdentifier]
                                                                preferredStyle:UIAlertControllerStyleActionSheet];
+    [actions addAction:[UIAlertAction actionWithTitle:@"Edit connection"
+                                                style:UIAlertActionStyleDefault
+                                              handler:^(__unused UIAlertAction *action) {
+        [self showEditAccountFormForAccount:account];
+    }]];
     [actions addAction:[UIAlertAction actionWithTitle:@"Create Quick profile"
                                                 style:UIAlertActionStyleDefault
                                               handler:^(__unused UIAlertAction *action) {
