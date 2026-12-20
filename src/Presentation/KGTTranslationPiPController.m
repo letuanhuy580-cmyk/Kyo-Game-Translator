@@ -41,7 +41,6 @@ static const size_t KGTPiPFrameHeight = 360;
     if (!view) return;
     self.previewView = view;
     self.displayLayer.frame = view.bounds;
-    self.displayLayer.autoresizingMask = kCALayerWidthSizable | kCALayerHeightSizable;
     if (self.displayLayer.superlayer != view.layer) {
         [self.displayLayer removeFromSuperlayer];
         [view.layer addSublayer:self.displayLayer];
