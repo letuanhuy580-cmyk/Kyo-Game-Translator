@@ -10,6 +10,7 @@ FOUNDATION_EXPORT NSString * const KGTProviderAccountStoreErrorDomain;
 - (NSArray<KGTProviderAccount *> *)allAccounts;
 - (NSArray<KGTProviderAccount *> *)accountsForProvider:(NSString *)providerIdentifier;
 - (nullable KGTProviderAccount *)accountWithIdentifier:(NSString *)accountIdentifier;
+- (nullable KGTProviderAccount *)accountForCredentialIdentifier:(NSString *)credentialIdentifier;
 - (BOOL)saveAccount:(KGTProviderAccount *)account error:(NSError * _Nullable * _Nullable)error;
 - (BOOL)deleteAccountWithIdentifier:(NSString *)accountIdentifier error:(NSError * _Nullable * _Nullable)error;
 
