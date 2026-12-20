@@ -33,8 +33,8 @@ GitHub Actions builds both schemes and uploads a `.deb` artifact. Run `make clea
 
 - OpenAI: Chat Completions endpoint; model identifier supplied by user.
 - Gemini: generateContent endpoint; API key sent using the `x-goog-api-key` header.
-- DeepL: API Free endpoint by default; user may provide a custom HTTPS endpoint for another account region/plan.
-- Custom: HTTPS POST JSON with `model`, `text`, `source_language`, `target_language`, and `mode`; response may return `translated_text` or `translation` (also supported under `data`).
+- DeepL: API Free endpoint by default; user may provide a custom HTTPS endpoint for another account region/plan. The API Manager uses an internal `default` model label because this adapter does not send a model field to DeepL.
+- Custom: HTTPS POST JSON with `model`, `text`, `source_language`, `target_language`, and `mode`; Hybrid refinement also includes `quick_translation`. Response may return `translated_text` or `translation` (also supported under `data`).
 - Offline: shown as unavailable until a genuine local translation model/runtime is integrated.
 
 Provider/model capability discovery, quota/usage reporting and automated connection testing are not implemented yet. Model identifiers must be entered by the user and verified with the provider. Do not assume a free quota or supported language pair.
