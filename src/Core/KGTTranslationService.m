@@ -1,4 +1,5 @@
 #import "KGTTranslationService.h"
+#import "KGTTranslationPipeline.h"
 #import "../APIManager/KGTProviderAccountStore.h"
 #import "../APIManager/KGTConnectionProfileStore.h"
 #import "../APIManager/KGTProviderAccount.h"
@@ -36,6 +37,20 @@ NSString * const KGTTranslationServiceErrorDomain = @"com.kyo.gametranslator.ser
     dispatch_async(dispatch_get_main_queue(), ^{
         completion(text, isFinal, error);
     });
+}
+
+- (void)runProvider:(id<KGTTranslationProviding>)provider
+               text:(NSString *)text
+     sourceLanguage:(NSString *)sourceLanguage
+     targetLanguage:(NSString *)targetLanguage
+               mode:(KGTTranslationMode)mode
+         completion:(void (^)(NSString * _Nullable translatedText, NSError * _Nullable error))completion {
+    KGTTranslationPipeline *pipeline = [[KGTTranslationPipeline alloc] initWithProvider:provider];
+    [pipeline translateText:text
+             sourceLanguage:sourceLanguage
+             targetLanguage:targetLanguage
+                       mode:mode
+                 completion:completion];
 }
 
 - (NSError *)serviceError:(NSInteger)code message:(NSString *)message {
@@ -112,11 +127,12 @@ NSString * const KGTTranslationServiceErrorDomain = @"com.kyo.gametranslator.ser
         return;
     }
 
-    [provider translateText:normalizedText
-             sourceLanguage:sourceLanguage
-             targetLanguage:normalizedTarget
-                       mode:mode
-                 completion:^(NSString * _Nullable translatedText, NSError * _Nullable error) {
+    [self runProvider:provider
+                 text:normalizedText
+       sourceLanguage:sourceLanguage
+       targetLanguage:normalizedTarget
+                 mode:mode
+           completion:^(NSString * _Nullable translatedText, NSError * _Nullable error) {
         [self deliverText:translatedText final:YES error:error completion:completion];
     }];
 }
@@ -134,11 +150,12 @@ NSString * const KGTTranslationServiceErrorDomain = @"com.kyo.gametranslator.ser
         return;
     }
 
-    [quickProvider translateText:text
-                  sourceLanguage:sourceLanguage
-                  targetLanguage:targetLanguage
-                            mode:KGTTranslationModeQuick
-                      completion:^(NSString * _Nullable quickText, NSError * _Nullable quickError) {
+    [self runProvider:quickProvider
+                 text:text
+       sourceLanguage:sourceLanguage
+       targetLanguage:targetLanguage
+                 mode:KGTTranslationModeQuick
+           completion:^(NSString * _Nullable quickText, NSError * _Nullable quickError) {
         if (quickError || quickText.length == 0) {
             [self deliverText:nil final:YES error:quickError ?: [self serviceError:6 message:@"Quick translation returned no text."]
                    completion:completion];
@@ -157,11 +174,12 @@ NSString * const KGTTranslationServiceErrorDomain = @"com.kyo.gametranslator.ser
             return;
         }
 
-        [aiProvider translateText:text
-                   sourceLanguage:sourceLanguage
-                   targetLanguage:targetLanguage
-                             mode:KGTTranslationModeAIContext
-                       completion:^(NSString * _Nullable refinedText, NSError * _Nullable refineError) {
+        [self runProvider:aiProvider
+                     text:text
+           sourceLanguage:sourceLanguage
+           targetLanguage:targetLanguage
+                     mode:KGTTranslationModeAIContext
+               completion:^(NSString * _Nullable refinedText, NSError * _Nullable refineError) {
             if (refineError || refinedText.length == 0) {
                 // Keep the successful Quick text if refinement fails.
                 [self deliverText:quickText final:YES error:refineError completion:completion];
