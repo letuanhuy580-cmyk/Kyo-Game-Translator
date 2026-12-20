@@ -251,9 +251,18 @@ class ImageImportUITests(unittest.TestCase):
         self.assertNotIn("UIImageWriteToSavedPhotosAlbum", self.ui)
         self.assertNotIn("writeToFile:", self.ui)
 
-    def test_photos_ui_framework_is_linked_for_both_targets(self):
+    def test_photos_ui_and_vision_frameworks_are_linked_for_both_targets(self):
         self.assertIn("KyoGameTranslator_FRAMEWORKS = Foundation UIKit Security Vision PhotosUI", self.makefile)
-        self.assertIn("KyoGameTranslatorPrefs_FRAMEWORKS = Foundation UIKit Security PhotosUI", self.makefile)
+        self.assertIn("KyoGameTranslatorPrefs_FRAMEWORKS = Foundation UIKit Security Vision PhotosUI", self.makefile)
+
+    def test_ocr_coordinator_sources_are_compiled_into_preferences_bundle(self):
+        for path in (
+            "src/Capture/KGTRecognizedText.m",
+            "src/Capture/KGTVisionOCRAdapter.m",
+            "src/Capture/KGTImageTranslationCoordinator.m",
+        ):
+            with self.subTest(path=path):
+                self.assertIn(path, self.makefile)
 
 
 class ConsentAndCITests(unittest.TestCase):
