@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>title</key>
+    <string>Kyo Game Translator</string>
+    <key>items</key>
+    <array>
+        <dict>
+            <key>cell</key>
+            <string>PSGroupCell</string>
+            <key>label</key>
+            <string>TRANSLATION</string>
+            <key>footerText</key>
+            <string>Test translations manually before enabling any game-specific integration.</string>
+        </dict>
+        <dict>
+            <key>cell</key>
+            <string>PSButtonCell</string>
+            <key>label</key>
+            <string>Translation Studio</string>
+            <key>action</key>
+            <string>openTranslationStudio</string>
+        </dict>
+        <dict>
+            <key>cell</key>
+            <string>PSButtonCell</string>
+            <key>label</key>
+            <string>Engine / API Manager</string>
+            <key>action</key>
+            <string>openAPIManager</string>
+        </dict>
+        <dict>
+            <key>cell</key>
+            <string>PSGroupCell</string>
+            <key>label</key>
+            <string>INTEGRATION STATUS</string>
+            <key>footerText</key>
+            <string>Blue Archive capture and Dialogue Replacement remain disabled until the app identifier and per-version compatibility have been verified.</string>
+        </dict>
+    </array>
+</dict>
+</plist>
