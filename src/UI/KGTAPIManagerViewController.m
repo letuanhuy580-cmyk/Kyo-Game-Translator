@@ -50,12 +50,13 @@ static NSString * const KGTProviderOffline = @"offline";
     guide.numberOfLines = 0;
     guide.font = [UIFont systemFontOfSize:12.5];
     guide.textColor = [UIColor colorWithWhite:1.0 alpha:0.78];
-    guide.text = @"CÀI ĐẶT NHANH\n1. Chọn OpenAI, Gemini hoặc DeepL.\n2. Mở trang chính thức để lấy API key.\n3. Dán key và Model ID vào Kyo rồi lưu.\nKyo tự tạo kết nối Dịch nhanh → Tiếng Việt.";
+    guide.text = @"QUẢN LÝ CÁC KẾT NỐI AI\n• Có thể lưu nhiều API key và nhiều Model ID cho cùng một dịch vụ.\n• Nhấn “Thêm API” để tạo kết nối mới; mỗi kết nối được lưu riêng.\n• Chọn kết nối đang dùng trong phần Cấu hình nâng cao.\n• API key được lưu trong Keychain, không hiển thị lại.";
     [header addSubview:guide];
     self.tableView.tableHeaderView = header;
 
     self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc]
-        initWithBarButtonSystemItem:UIBarButtonSystemItemAdd
+        initWithTitle:@"Thêm API"
+        style:UIBarButtonItemStylePlain
         target:self
         action:@selector(addProviderAccount)];
 }
