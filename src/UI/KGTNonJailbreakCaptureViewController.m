@@ -10,19 +10,6 @@
 #import "../../NonJailbreak/Shared/KGTBroadcastShared.h"
 #import "KGTAPIManagerViewController.h"
 
-static void KGTBroadcastOCRDidUpdate(CFNotificationCenterRef center,
-                                     void *observer,
-                                     CFStringRef name,
-                                     const void *object,
-                                     CFDictionaryRef userInfo) {
-    (void)center; (void)name; (void)object; (void)userInfo;
-    KGTNonJailbreakCaptureViewController *controller =
-        (__bridge KGTNonJailbreakCaptureViewController *)observer;
-    dispatch_async(dispatch_get_main_queue(), ^{
-        [controller readLatestBroadcastOCR];
-    });
-}
-
 @interface KGTNonJailbreakCaptureViewController ()
 @property (nonatomic, strong) KGTTranslationService *translationService;
 @property (nonatomic, strong) KGTTranslationPiPController *pipController;
@@ -43,6 +30,18 @@ static void KGTBroadcastOCRDidUpdate(CFNotificationCenterRef center,
 - (void)readLatestBroadcastOCR;
 @end
 
+static void KGTBroadcastOCRDidUpdate(CFNotificationCenterRef center,
+                                     void *observer,
+                                     CFStringRef name,
+                                     const void *object,
+                                     CFDictionaryRef userInfo) {
+    (void)center; (void)name; (void)object; (void)userInfo;
+    KGTNonJailbreakCaptureViewController *controller =
+        (__bridge KGTNonJailbreakCaptureViewController *)observer;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        [controller readLatestBroadcastOCR];
+    });
+}
 @implementation KGTNonJailbreakCaptureViewController
 
 - (void)viewDidLoad {
@@ -168,6 +167,11 @@ static void KGTBroadcastOCRDidUpdate(CFNotificationCenterRef center,
     [self readLatestBroadcastOCR];
 }
 
+- (void)viewDidLayoutSubviews {
+    [super viewDidLayoutSubviews];
+    [self.pipController attachPreviewToView:self.pipPreviewView];
+}
+
 - (void)dealloc {
     CFNotificationCenterRemoveObserver(CFNotificationCenterGetDarwinNotifyCenter(),
         (__bridge const void *)self, KGTBroadcastDarwinNotificationName, NULL);
@@ -248,7 +252,7 @@ static void KGTBroadcastOCRDidUpdate(CFNotificationCenterRef center,
     self.scanWidthSlider.value = width;\n    self.scanHeightSlider.value = height;\n    self.scanRegion = CGRectMake(self.scanXSlider.value, self.scanYSlider.value, width, height);
 
     NSArray<UISlider *> *sliders = @[self.scanXSlider, self.scanYSlider, self.scanWidthSlider, self.scanHeightSlider];
-    NSArray<NSString *> *titles = @[@"Vị trí ngang", @"Vị trí dọc", @"Chiều rộng", @"Chiều cao"];
+    NSArray<NSString *> *titles = @[@"Vị trí ngang", @"Vị trí dọc từ mép trên", @"Chiều rộng", @"Chiều cao"];
     for (NSUInteger index = 0; index < sliders.count; index++) {
         UILabel *label = objc_getAssociatedObject(sliders[index], "kgt_region_label");
         label.text = [NSString stringWithFormat:@"%@ · %.0f%%", titles[index], sliders[index].value * 100.0];
