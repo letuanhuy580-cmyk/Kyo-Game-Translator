@@ -19,10 +19,10 @@
 @property (nonatomic, strong) UILabel *statusLabel;
 @end
 
-@implementation KGTTranslateViewController
-
 static NSString * const KGTTargetLanguageVietnamese = @"vi";
 static NSString * const KGTTranslationPlaceholder = @"Bản dịch sẽ xuất hiện ở đây.";
+
+@implementation KGTTranslateViewController
 
 - (void)viewDidLoad {
     [super viewDidLoad];
