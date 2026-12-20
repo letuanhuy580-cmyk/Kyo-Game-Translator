@@ -149,6 +149,7 @@ static NSString * const KGTProviderOffline = @"offline";
     } else if ([provider isEqualToString:KGTProviderCustom]) {
         [request setValue:[NSString stringWithFormat:@"Bearer %@", apiKey] forHTTPHeaderField:@"Authorization"];
         body = @{
+            @"model": self.account.modelIdentifier,
             @"text": text,
             @"source_language": sourceLanguage ?: [NSNull null],
             @"target_language": targetLanguage,
