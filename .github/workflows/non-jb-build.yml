@@ -17,7 +17,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: kyo-non-jb-\${{ github.ref }}
+  group: kyo-non-jb-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -64,6 +64,6 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: kyo-game-translator-non-jb-ipa
-          path: \${{ runner.temp }}/non-jb-artifacts/Kyo-Game-Translator-NonJB.ipa
+          path: ${{ runner.temp }}/non-jb-artifacts/Kyo-Game-Translator-NonJB.ipa
           if-no-files-found: error
           retention-days: 14
