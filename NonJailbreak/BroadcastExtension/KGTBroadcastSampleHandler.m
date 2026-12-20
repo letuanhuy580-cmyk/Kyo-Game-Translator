@@ -92,7 +92,7 @@ static const NSTimeInterval KGTMinimumOCRInterval = 1.0;
             NSUserDefaults *defaults = [[NSUserDefaults alloc]
                 initWithSuiteName:KGTBroadcastAppGroupIdentifier];
             NSDictionary *regionValue = [defaults dictionaryForKey:KGTBroadcastScanRegionDefaultsKey];
-            CGRect region = CGRectMake(0.05, 0.54, 0.90, 0.40);
+            CGRect region = CGRectMake(0.05, 0.05, 0.90, 0.40);
             if ([regionValue isKindOfClass:NSDictionary.class]) {
                 CGFloat x = [regionValue[@"x"] doubleValue];
                 CGFloat y = [regionValue[@"y"] doubleValue];
