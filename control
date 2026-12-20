@@ -1,0 +1,9 @@
+Package: com.kyo.gametranslator
+Name: Kyo Game Translator
+Version: 0.1.0~dev1
+Architecture: iphoneos-arm
+Description: Game text translation framework for supported iOS jailbreak environments. Initial development scaffold only.
+Maintainer: Kyo Game Translator Contributors
+Author: Kyo Game Translator Contributors
+Section: Tweaks
+Depends: mobilesubstrate | ellekit
