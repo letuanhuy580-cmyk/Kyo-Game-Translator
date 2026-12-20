@@ -21,6 +21,9 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
+      - name: Run source contract tests
+        run: python3 tests/source_contract_tests.py
+
       - name: Install build dependencies and Theos
         shell: bash
         run: |

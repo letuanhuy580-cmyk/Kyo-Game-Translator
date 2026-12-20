@@ -1,0 +1,144 @@
+#!/usr/bin/env python3
+"""Source-contract regression tests. No network calls or third-party dependencies."""
+from pathlib import Path
+import re
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+
+def source(path):
+    p = ROOT / path
+    if not p.is_file():
+        raise AssertionError(f"Required source file is missing: {path}")
+    return p.read_text(encoding="utf-8")
+
+class KeychainContractTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.vault = source("src/APIManager/KGTCredentialVault.m")
+        cls.account = source("src/APIManager/KGTProviderAccount.m")
+        cls.accounts = source("src/APIManager/KGTProviderAccountStore.m")
+        cls.profiles = source("src/APIManager/KGTConnectionProfileStore.m")
+
+    def test_keychain_crud_uses_security_framework(self):
+        self.assertIn("#import <Security/Security.h>", self.vault)
+        for call in ("SecItemAdd(", "SecItemUpdate(", "SecItemCopyMatching(", "SecItemDelete("):
+            with self.subTest(call=call):
+                self.assertIn(call, self.vault)
+
+    def test_keychain_item_is_device_only(self):
+        self.assertIn("kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly", self.vault)
+
+    def test_provider_metadata_does_not_serialize_secret(self):
+        start = self.account.index("- (NSDictionary<NSString *,id> *)propertyListRepresentation")
+        end = self.account.index("- (instancetype)initWithPropertyListRepresentation", start)
+        serialized = self.account[start:end]
+        self.assertIn('"credentialIdentifier"', serialized)
+        self.assertIn('"providerIdentifier"', serialized)
+        self.assertNotRegex(serialized, re.compile(r'"(?:apiKey|api_key|secret|token)"', re.I))
+
+    def test_account_and_profile_stores_do_not_read_secret_values(self):
+        for name, text in (("accounts", self.accounts), ("profiles", self.profiles)):
+            with self.subTest(store=name):
+                self.assertNotRegex(text, re.compile(r'apiKey|api_key|Authorization', re.I))
+        self.assertIn("propertyListRepresentation", self.accounts)
+        self.assertIn("credentialIdentifier", self.profiles)
+
+class ProviderContractTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.provider = source("src/Providers/KGTHTTPTranslationProvider.m")
+
+    def test_all_provider_adapters_are_declared(self):
+        for provider in ("openai", "gemini", "deepl", "custom", "offline"):
+            with self.subTest(provider=provider):
+                self.assertIn(f'@"{provider}"', self.provider)
+
+    def test_builtin_endpoints_and_https_validation(self):
+        for endpoint in (
+            "https://api.openai.com/v1/chat/completions",
+            "https://generativelanguage.googleapis.com",
+            "https://api-free.deepl.com/v2/translate",
+        ):
+            with self.subTest(endpoint=endpoint):
+                self.assertIn(endpoint, self.provider)
+        self.assertIn('components.scheme.lowercaseString isEqualToString:@"https"', self.provider)
+
+    def test_provider_specific_auth_headers(self):
+        for value in ("Authorization", "x-goog-api-key", "DeepL-Auth-Key"):
+            with self.subTest(value=value):
+                self.assertIn(value, self.provider)
+
+    def test_custom_provider_request_contract(self):
+        for field in ('@"model"', '@"text"', '@"source_language"', '@"target_language"', '@"mode"', '@"quick_translation"'):
+            with self.subTest(field=field):
+                self.assertIn(field, self.provider)
+
+    def test_response_parsers_cover_provider_shapes(self):
+        for key in ('@"choices"', '@"candidates"', '@"translations"', '@"translated_text"', '@"translation"'):
+            with self.subTest(key=key):
+                self.assertIn(key, self.provider)
+
+    def test_network_timeouts_and_ephemeral_session(self):
+        self.assertIn("timeoutIntervalForRequest = 30.0", self.provider)
+        self.assertIn("timeoutIntervalForResource = 45.0", self.provider)
+        self.assertIn("configuration.URLCache = nil", self.provider)
+        self.assertIn("NSURLSessionConfiguration ephemeralSessionConfiguration", self.provider)
+
+class RoutingContractTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.service = source("src/Core/KGTTranslationService.m")
+        cls.pipeline = source("src/Core/KGTTranslationPipeline.m")
+
+    def test_quick_and_ai_context_map_to_separate_roles(self):
+        self.assertIn("KGTConnectionProfileRoleQuick", self.service)
+        self.assertIn("KGTConnectionProfileRoleAIContext", self.service)
+
+    def test_hybrid_runs_quick_before_ai_refinement(self):
+        hybrid = self.service[self.service.index("- (void)translateHybridText:"):]
+        quick_provider = hybrid.index("KGTConnectionProfileRoleQuick")
+        quick_result = hybrid.index("deliverText:quickText final:NO")
+        ai_provider = hybrid.index("KGTConnectionProfileRoleAIContext")
+        refinement = hybrid.index("refineText:text")
+        self.assertLess(quick_provider, quick_result)
+        self.assertLess(quick_result, ai_provider)
+        self.assertLess(ai_provider, refinement)
+
+    def test_hybrid_retains_quick_result_if_refinement_fails(self):
+        hybrid = self.service[self.service.index("- (void)translateHybridText:"):]
+        failure = hybrid.index("if (refineError || refinedText.length == 0)")
+        retained = hybrid.index("deliverText:quickText final:YES error:refineError", failure)
+        self.assertGreater(retained, failure)
+
+    def test_provider_account_profile_mismatch_is_rejected(self):
+        self.assertIn("account.isEnabled", self.service)
+        self.assertIn("profile.providerIdentifier", self.service)
+        self.assertIn("profile.modelIdentifier", self.service)
+
+    def test_invalid_and_oversized_translation_input_is_rejected(self):
+        self.assertIn("normalizedText.length == 0", self.pipeline)
+        self.assertIn("normalizedTarget.length == 0", self.pipeline)
+        self.assertIn("normalizedText.length > 20000", self.pipeline)
+
+    def test_pipeline_completes_on_main_queue(self):
+        self.assertIn("dispatch_get_main_queue()", self.pipeline)
+
+class ConsentAndCITests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.manager = source("src/UI/KGTAPIManagerViewController.m")
+        cls.workflow = source(".github/workflows/build.yml")
+
+    def test_connection_test_requires_explicit_confirmation(self):
+        for text in ("Test provider connection?", "Send test request", "Cancel",
+                     'translateText:@"Hello"', 'sourceLanguage:@"en"',
+                     'targetLanguage:@"vi"', "may use API quota"):
+            with self.subTest(text=text):
+                self.assertIn(text, self.manager)
+
+    def test_ci_runs_source_contract_tests(self):
+        self.assertIn("python3 tests/source_contract_tests.py", self.workflow)
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
