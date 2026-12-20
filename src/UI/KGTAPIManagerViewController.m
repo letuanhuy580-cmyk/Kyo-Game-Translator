@@ -208,7 +208,7 @@ static NSString * const KGTProviderOffline = @"offline";
         field.clearButtonMode = UITextFieldViewModeWhileEditing;
     }];
     [form addTextFieldWithConfigurationHandler:^(UITextField *field) {
-        field.placeholder = providerIdentifier == KGTProviderCustom ? @"HTTPS endpoint (required)" : @"Custom HTTPS endpoint (optional)";
+        field.placeholder = [providerIdentifier isEqualToString:KGTProviderCustom] ? @"HTTPS endpoint (required)" : @"Custom HTTPS endpoint (optional)";
         field.keyboardType = UIKeyboardTypeURL;
         field.autocapitalizationType = UITextAutocapitalizationTypeNone;
         field.autocorrectionType = UITextAutocorrectionTypeNo;
