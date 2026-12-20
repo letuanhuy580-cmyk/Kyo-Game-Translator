@@ -275,7 +275,7 @@ class DemoHostTests(unittest.TestCase):
         cls.workflow = source(".github/workflows/build.yml")
 
     def test_demo_host_is_a_separate_ipa_application(self):
-        self.assertIn("THEOS_PACKAGE_FORMAT = ipa", self.makefile)
+        self.assertIn("PACKAGE_FORMAT = ipa", self.makefile)
         self.assertIn("APPLICATION_NAME = KGTDemoHost", self.makefile)
         self.assertIn("<string>com.kyo.gametranslator.demo</string>", self.info)
         self.assertIn("<string>14.0</string>", self.info)
