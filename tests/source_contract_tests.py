@@ -133,6 +133,8 @@ class OCRContractTests(unittest.TestCase):
 
     def test_uses_vision_text_recognition(self):
         self.assertIn("VNRecognizeTextRequest", self.ocr)
+        self.assertIn("VNRequestTextRecognitionLevelAccurate", self.ocr)
+        self.assertIn("@available(iOS 15.0, *)", self.ocr)
         self.assertIn("VNRecognizedTextObservation", self.ocr)
         self.assertIn("VNImageRequestHandler", self.ocr)
 

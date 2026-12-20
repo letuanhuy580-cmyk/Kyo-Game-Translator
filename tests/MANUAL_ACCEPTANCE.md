@@ -36,6 +36,18 @@ This checklist is for a test device/build only. It does not claim the app/game i
 - [ ] Verify Copy translation copies only the translated text.
 - [ ] Verify no source text, translation, prompt or screenshot is persisted by default.
 
+## OCR and floating overlay
+
+- [ ] Supply a user-selected or explicitly acquired image to the Vision OCR adapter; verify recognized text, confidence and normalized bounding boxes.
+- [ ] Test supported preferred languages on iOS 15+ and verify the adapter remains usable on the rootful iOS 14 deployment target without the language-capability query.
+- [ ] Verify OCR runs off the main thread and completion returns on the main thread.
+- [ ] Verify no image or recognized game text is written to disk by the OCR adapter.
+- [ ] Attach the overlay coordinator only to a host window explicitly supplied by a verified adapter.
+- [ ] Verify the panel can be dragged by its header, resized by pinch, collapsed/expanded, hidden and reopened using the K bubble.
+- [ ] Verify the overlay does not make itself the key window and that game controls remain usable outside the panel.
+- [ ] Test orientation changes, safe-area bounds, long translations and panel placement on a dedicated test device.
+- [ ] Do not enable in-game attachment until the actual Blue Archive bundle identifier and game-version compatibility are verified.
+
 ## Offline and game compatibility
 
 - [ ] Confirm Offline is shown as unavailable until a real on-device translation model is integrated.

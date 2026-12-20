@@ -199,23 +199,22 @@ Không phát hành nếu có secret trong artifact; có hành vi thay đổi gam
 
 ## 13. Implementation status
 
-The development branch contains a source-level scaffold. Its current status is tracked in `IMPLEMENTATION_STATUS.md` and must be refreshed when code or CI changes.
+The development branch contains a source-level scaffold. See `IMPLEMENTATION_STATUS.md` for commit and CI evidence.
 
 Implemented in source:
-- Theos tweak and PreferenceLoader bundle targets, package metadata and a rootful/rootless GitHub Actions workflow.
-- Settings entry point linking to Translation Studio and Engine / API Manager.
-- Provider account and connection-profile stores, with API credentials stored separately in iOS Keychain.
-- HTTP request/response adapters for OpenAI Chat Completions, Gemini generateContent, DeepL translate and the documented Custom HTTPS JSON contract.
-- Manual translation pipeline with Quick and AI Context modes, plus Hybrid Quick-first refinement.
-- Manual Translation Studio and an API Manager with multiple provider accounts, profiles and a consent-gated connection test.
-- A Premium Glass floating-panel view class and a Blue Archive adapter that remains fail-closed.
+- Theos tweak and PreferenceLoader bundle, package metadata, rootful/rootless CI.
+- Settings navigation, provider accounts, connection profiles and Keychain credential vault.
+- OpenAI, Gemini, DeepL and Custom HTTPS provider adapters; Quick / AI Context / Hybrid manual translation.
+- Consent-gated provider test action and Python source-contract tests in CI.
+- Vision OCR adapter for caller-supplied images (in-memory only), returning text, confidence and normalized bounding boxes.
+- Draggable, collapsible, pinch-resizable Premium Glass panel and a coordinator that attaches to an explicitly supplied host window.
 
 Not implemented or not verified:
-- The tweak entry point remains inert and the Blue Archive bundle identifier remains a placeholder.
-- Actual in-game text capture, OCR, overlay coordinator/presentation and Dialogue Replacement.
-- A real on-device offline translation model.
-- Persistent translation cache, glossary and character-context management.
-- Provider capability/model discovery, reliable quota/usage reporting and automated unit/integration tests.
-- Runtime loading of PreferenceLoader, live API-account tests and any Blue Archive game-version compatibility record.
+- The tweak entry point remains inert; the Blue Archive bundle ID is still a placeholder.
+- No Blue Archive screenshot acquisition or live text capture is connected to the OCR adapter.
+- The overlay coordinator is not yet called by the Blue Archive adapter and has not been runtime-tested in-game.
+- Dialogue Replacement remains disabled until an actual per-version compatibility record exists.
+- No local offline translation model, persistent cache/glossary/context manager, provider model discovery or reliable quota reporting.
+- Source-contract tests are not live API, real iOS Keychain, UI-on-device or game compatibility tests.
 
-The latest previously confirmed successful build is recorded in `IMPLEMENTATION_STATUS.md`. A successful CI build proves compilation/package creation only, not runtime or game compatibility.
+A successful CI build proves compile/package creation only. It does not prove OCR quality, overlay visibility, touch handling, jailbreak runtime behavior or Blue Archive compatibility.

@@ -17,7 +17,9 @@ The development branch contains native Objective-C source for a Theos tweak and 
 - Provider request adapters for OpenAI Chat Completions, Gemini generateContent, DeepL translate and a documented Custom HTTPS JSON contract.
 - Manual translation using Quick, AI Context and Hybrid (Quick first, then optional AI refinement).
 - A consent-gated API Manager connection test using only a fixed English test phrase.
-- A Premium Glass floating-panel view class and a fail-closed Blue Archive adapter.
+- Vision OCR adapter for caller-provided image buffers; OCR output includes text, confidence and normalized bounding boxes and is not persisted.
+- Draggable, collapsible, pinch-resizable Premium Glass panel and a coordinator that attaches to an explicitly supplied host window.
+- A fail-closed Blue Archive adapter; the tweak entry point remains intentionally inert.
 
 ## CI evidence
 
@@ -28,11 +30,13 @@ The development branch contains native Objective-C source for a Theos tweak and 
 
 ## Not implemented or not runtime-verified
 
-- No actual Blue Archive text capture, OCR engine, in-game overlay coordinator, runtime floating overlay or Dialogue Replacement.
+- No Blue Archive screenshot acquisition or live text capture is connected to OCR.
+- Overlay coordinator is not yet called by the Blue Archive adapter and has not been runtime-tested in-game.
+- No Dialogue Replacement; it remains disabled until a per-version compatibility record exists.
 - No real offline translation model.
 - No persistent translation cache, glossary or character-context store.
 - No provider capability/model discovery or reliable quota/usage reporting.
-- No automated unit/integration test target yet.
+- Python source-contract regression tests run in CI; these are not substitutes for live API, iOS Keychain, UI-on-device or game compatibility tests.
 - PreferenceLoader loading and settings interactions have not been verified on a jailbroken iPhone.
 - No Blue Archive bundle identifier or game-version compatibility record has been verified. The filter still uses `com.example.bluearchive` and the tweak constructor remains intentionally inert.
 
