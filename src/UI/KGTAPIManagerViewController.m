@@ -56,7 +56,7 @@ static NSString * const KGTProviderOffline = @"offline";
 
     self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc]
         initWithTitle:@"Thêm API"
-        style:UIBarButtonItemStyleProminent
+        style:UIBarButtonItemStylePlain
         target:self
         action:@selector(addProviderAccount)];
 }
