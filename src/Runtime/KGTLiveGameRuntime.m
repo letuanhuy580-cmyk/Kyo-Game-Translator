@@ -8,6 +8,11 @@
 
 #pragma mark - Editable region frames
 
+@interface KGTResizeHandleView : UIView
+@end
+@implementation KGTResizeHandleView
+@end
+
 @interface KGTLiveRegionFrameView : UIView
 @property (nonatomic, copy) NSString *caption;
 @property (nonatomic) BOOL showsEditingChrome;
@@ -36,7 +41,7 @@
 }
 
 - (UIView *)newCornerHandle {
-    UIView *handle = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 22, 22)];
+    UIView *handle = [[KGTResizeHandleView alloc] initWithFrame:CGRectMake(0, 0, 22, 22)];
     handle.backgroundColor = [UIColor colorWithRed:0.10 green:0.48 blue:0.78 alpha:0.98];
     handle.layer.cornerRadius = 11.0;
     handle.layer.borderWidth = 2.0;
@@ -174,8 +179,8 @@
         _translationLabel.userInteractionEnabled = NO;
         _glassView.userInteractionEnabled = NO;
 
-        _topLeftHandle = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 22, 22)];
-        _bottomRightHandle = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 22, 22)];
+        _topLeftHandle = [[KGTResizeHandleView alloc] initWithFrame:CGRectMake(0, 0, 22, 22)];
+        _bottomRightHandle = [[KGTResizeHandleView alloc] initWithFrame:CGRectMake(0, 0, 22, 22)];
         for (UIView *handle in @[_topLeftHandle, _bottomRightHandle]) {
             handle.backgroundColor = [UIColor colorWithRed:0.10 green:0.48 blue:0.78 alpha:0.98];
             handle.layer.cornerRadius = 11.0;
@@ -307,21 +312,29 @@
 #pragma mark - Touch routing
 
 @interface KGTLiveOverlayRootView : UIView
-@property (nonatomic, weak) UIView *lockedTouchRegion;
-@property (nonatomic, getter=isTouchLocked) BOOL touchLocked;
+@property (nonatomic, weak) UIView *interactiveToolbar;
 @end
 
 @implementation KGTLiveOverlayRootView
 
 - (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event {
     UIView *hit = [super hitTest:point withEvent:event];
-    if (hit == self) return nil;
+    if (hit == self || !hit) return nil;
 
-    // The toolbar is transparent to game touches except its actual controls.
-    // The region views expose only their two corner handles to hit-testing.
-    if (self.superview == nil && hit == nil) return nil;
-    if (self.touchLocked) return hit;
-    return hit;
+    // Only toolbar controls receive touches; empty toolbar glass passes through.
+    UIView *cursor = hit;
+    while (cursor && cursor != self.interactiveToolbar) {
+        if ([cursor isKindOfClass:UIControl.class]) return cursor;
+        cursor = cursor.superview;
+    }
+    if (self.interactiveToolbar && cursor == self.interactiveToolbar) return nil;
+
+    // The scan and translation frames expose only their corner handles.
+    if ([hit isKindOfClass:KGTResizeHandleView.class]) return hit;
+
+    // The floating reopen bubble is a UIButton outside the toolbar.
+    if ([hit isKindOfClass:UIControl.class]) return hit;
+    return nil;
 }
 
 @end
@@ -458,6 +471,7 @@
     bar.clipsToBounds = YES;
     [self.rootView addSubview:bar];
     self.toolbar = bar;
+    self.rootView.interactiveToolbar = bar;
 
     UIStackView *stack = [[UIStackView alloc] initWithFrame:CGRectZero];
     stack.translatesAutoresizingMaskIntoConstraints = NO;
@@ -718,9 +732,9 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
                                                                       message:@"Dịch nhanh dùng cấu hình Quick; AI ngữ cảnh và Kết hợp cần cấu hình AI trong Dịch vụ / API."
                                                                preferredStyle:UIAlertControllerStyleActionSheet];
     NSArray<NSDictionary<NSString *, id> *> *items = @[
-        @{@ "title": @"Dịch nhanh", @ "mode": @(KGTTranslationModeQuick)},
-        @{@ "title": @"AI ngữ cảnh", @ "mode": @(KGTTranslationModeAIContext)},
-        @{@ "title": @"Kết hợp", @ "mode": @(KGTTranslationModeHybrid)}
+        @{@"title": @"Dịch nhanh", @"mode": @(KGTTranslationModeQuick)},
+        @{@"title": @"AI ngữ cảnh", @"mode": @(KGTTranslationModeAIContext)},
+        @{@"title": @"Kết hợp", @"mode": @(KGTTranslationModeHybrid)}
     ];
     __weak typeof(self) weakSelf = self;
     for (NSDictionary *item in items) {
@@ -895,6 +909,7 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
     self.scanFrame = nil;
     self.translationFrame = nil;
     self.toolbar = nil;
+    self.rootView.interactiveToolbar = nil;
     self.rootController = nil;
     self.menuButton = nil;
     self.hostWindow = nil;
