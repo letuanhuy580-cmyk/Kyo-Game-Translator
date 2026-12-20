@@ -174,12 +174,12 @@ NSString * const KGTTranslationServiceErrorDomain = @"com.kyo.gametranslator.ser
             return;
         }
 
-        [self runProvider:aiProvider
-                     text:text
-           sourceLanguage:sourceLanguage
-           targetLanguage:targetLanguage
-                     mode:KGTTranslationModeAIContext
-               completion:^(NSString * _Nullable refinedText, NSError * _Nullable refineError) {
+        KGTTranslationPipeline *refinementPipeline = [[KGTTranslationPipeline alloc] initWithProvider:aiProvider];
+        [refinementPipeline refineText:text
+                      quickTranslation:quickText
+                        sourceLanguage:sourceLanguage
+                        targetLanguage:targetLanguage
+                            completion:^(NSString * _Nullable refinedText, NSError * _Nullable refineError) {
             if (refineError || refinedText.length == 0) {
                 // Keep the successful Quick text if refinement fails.
                 [self deliverText:quickText final:YES error:refineError completion:completion];
