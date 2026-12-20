@@ -107,6 +107,26 @@ jobs:
           test -n "$dylib"
           cp "$dylib" artifacts/rootless/KyoGameTranslator.dylib
 
+      - name: Build standalone Demo Host IPA
+        shell: bash
+        run: |
+          set -euo pipefail
+          make -C DemoHost clean package FINALPACKAGE=1
+          ipa="$(find DemoHost/packages -maxdepth 1 -type f -name '*.ipa' -print -quit)"
+          test -n "$ipa"
+          verify_dir="$RUNNER_TEMP/kgt-demo-ipa"
+          rm -rf "$verify_dir"
+          mkdir -p "$verify_dir"
+          unzip -q "$ipa" -d "$verify_dir"
+          app="$verify_dir/Payload/KGTDemoHost.app"
+          test -d "$app"
+          test -f "$app/KGTDemoHost"
+          test -f "$app/Info.plist"
+          plutil -lint "$app/Info.plist"
+          file "$app/KGTDemoHost"
+          mkdir -p artifacts/demo-host
+          cp "$ipa" artifacts/demo-host/
+
       - name: Upload Debian packages
         uses: actions/upload-artifact@v7
         with:
@@ -114,5 +134,6 @@ jobs:
           path: |
             artifacts/**/*.deb
             artifacts/**/*.dylib
+            artifacts/**/*.ipa
           if-no-files-found: error
           retention-days: 14
