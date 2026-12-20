@@ -1,5 +1,5 @@
 #import "KGTDemoHostAppDelegate.h"
-#import "KGTDemoHostHomeViewController.h"
+#import "../src/UI/KGTTranslateViewController.h"
 
 @implementation KGTDemoHostAppDelegate
 
@@ -9,7 +9,7 @@
     (void)launchOptions;
 
     self.window = [[UIWindow alloc] initWithFrame:UIScreen.mainScreen.bounds];
-    KGTDemoHostHomeViewController *home = [[KGTDemoHostHomeViewController alloc] init];
+    KGTTranslateViewController *home = [[KGTTranslateViewController alloc] init];
     UINavigationController *navigation = [[UINavigationController alloc] initWithRootViewController:home];
     navigation.navigationBar.prefersLargeTitles = NO;
     self.window.rootViewController = navigation;
