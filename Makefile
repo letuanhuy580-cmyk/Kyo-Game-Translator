@@ -14,11 +14,13 @@ TWEAK_NAME = KyoGameTranslator
 KyoGameTranslator_FILES = \
 	Tweak.xm \
 	src/Core/KGTTranslationPipeline.m \
+	src/Core/KGTTranslationService.m \
 	src/APIManager/KGTCredentialVault.m \
 	src/APIManager/KGTConnectionProfile.m \
 	src/APIManager/KGTProviderAccount.m \
 	src/APIManager/KGTProviderAccountStore.m \
 	src/APIManager/KGTConnectionProfileStore.m \
+	src/Providers/KGTHTTPTranslationProvider.m \
 	src/UI/KGTFloatingPanelView.m \
 	src/UI/KGTAPIManagerViewController.m \
 	src/UI/KGTSettingsViewController.m \
