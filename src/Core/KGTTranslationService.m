@@ -1,0 +1,177 @@
+#import "KGTTranslationService.h"
+#import "../APIManager/KGTProviderAccountStore.h"
+#import "../APIManager/KGTConnectionProfileStore.h"
+#import "../APIManager/KGTProviderAccount.h"
+#import "../APIManager/KGTConnectionProfile.h"
+#import "../APIManager/KGTCredentialVault.h"
+#import "../Providers/KGTHTTPTranslationProvider.h"
+
+NSString * const KGTTranslationServiceErrorDomain = @"com.kyo.gametranslator.service";
+
+@interface KGTTranslationService ()
+@property (nonatomic, strong) KGTProviderAccountStore *accountStore;
+@property (nonatomic, strong) KGTConnectionProfileStore *profileStore;
+@property (nonatomic, strong) KGTCredentialVault *credentialVault;
+@end
+
+@implementation KGTTranslationService
+
+- (instancetype)init {
+    self = [super init];
+    if (self) {
+        _accountStore = [[KGTProviderAccountStore alloc] init];
+        _profileStore = [[KGTConnectionProfileStore alloc] init];
+        _credentialVault = [[KGTCredentialVault alloc] init];
+    }
+    return self;
+}
+
+- (void)deliverText:(NSString *)text
+               final:(BOOL)isFinal
+               error:(NSError *)error
+          completion:(KGTTranslationUpdateHandler)completion {
+    if (!completion) {
+        return;
+    }
+    dispatch_async(dispatch_get_main_queue(), ^{
+        completion(text, isFinal, error);
+    });
+}
+
+- (NSError *)serviceError:(NSInteger)code message:(NSString *)message {
+    return [NSError errorWithDomain:KGTTranslationServiceErrorDomain
+                               code:code
+                           userInfo:@{NSLocalizedDescriptionKey: message}];
+}
+
+- (KGTHTTPTranslationProvider *)providerForRole:(KGTConnectionProfileRole)role error:(NSError **)error {
+    NSArray<KGTConnectionProfile *> *profiles = [self.profileStore profilesForRole:role];
+    if (profiles.count == 0) {
+        if (error) {
+            *error = [self serviceError:1 message:(role == KGTConnectionProfileRoleQuick
+                ? @"No enabled Quick profile is configured."
+                : @"No enabled AI Context profile is configured.")];
+        }
+        return nil;
+    }
+
+    KGTConnectionProfile *profile = profiles.firstObject;
+    KGTProviderAccount *account = [self.accountStore accountForCredentialIdentifier:profile.credentialIdentifier];
+    if (!account || !account.isEnabled ||
+        ![account.providerIdentifier isEqualToString:profile.providerIdentifier]) {
+        if (error) {
+            *error = [self serviceError:2 message:@"The selected profile has no matching enabled provider account."];
+        }
+        return nil;
+    }
+
+    if (![account.modelIdentifier isEqualToString:profile.modelIdentifier]) {
+        if (error) {
+            *error = [self serviceError:3 message:@"The profile model no longer matches the provider account."];
+        }
+        return nil;
+    }
+
+    return [[KGTHTTPTranslationProvider alloc] initWithAccount:account
+                                               credentialVault:self.credentialVault];
+}
+
+- (void)translateText:(NSString *)text
+      sourceLanguage:(NSString *)sourceLanguage
+      targetLanguage:(NSString *)targetLanguage
+                mode:(KGTTranslationMode)mode
+          completion:(KGTTranslationUpdateHandler)completion {
+    NSString *normalizedText = [text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+    NSString *normalizedTarget = [targetLanguage stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+
+    if (normalizedText.length == 0 || normalizedTarget.length == 0) {
+        [self deliverText:nil final:YES
+                    error:[self serviceError:4 message:@"Source text and target language are required."]
+               completion:completion];
+        return;
+    }
+
+    if (normalizedText.length > 20000) {
+        [self deliverText:nil final:YES
+                    error:[self serviceError:5 message:@"Text exceeds the 20,000-character request limit."]
+               completion:completion];
+        return;
+    }
+
+    if (mode == KGTTranslationModeHybrid) {
+        [self translateHybridText:normalizedText sourceLanguage:sourceLanguage targetLanguage:normalizedTarget completion:completion];
+        return;
+    }
+
+    KGTConnectionProfileRole role = mode == KGTTranslationModeAIContext
+        ? KGTConnectionProfileRoleAIContext
+        : KGTConnectionProfileRoleQuick;
+
+    NSError *configurationError = nil;
+    KGTHTTPTranslationProvider *provider = [self providerForRole:role error:&configurationError];
+    if (!provider) {
+        [self deliverText:nil final:YES error:configurationError completion:completion];
+        return;
+    }
+
+    [provider translateText:normalizedText
+             sourceLanguage:sourceLanguage
+             targetLanguage:normalizedTarget
+                       mode:mode
+                 completion:^(NSString * _Nullable translatedText, NSError * _Nullable error) {
+        [self deliverText:translatedText final:YES error:error completion:completion];
+    }];
+}
+
+- (void)translateHybridText:(NSString *)text
+             sourceLanguage:(NSString *)sourceLanguage
+             targetLanguage:(NSString *)targetLanguage
+                 completion:(KGTTranslationUpdateHandler)completion {
+    NSError *quickConfigurationError = nil;
+    KGTHTTPTranslationProvider *quickProvider =
+        [self providerForRole:KGTConnectionProfileRoleQuick error:&quickConfigurationError];
+
+    if (!quickProvider) {
+        [self deliverText:nil final:YES error:quickConfigurationError completion:completion];
+        return;
+    }
+
+    [quickProvider translateText:text
+                  sourceLanguage:sourceLanguage
+                  targetLanguage:targetLanguage
+                            mode:KGTTranslationModeQuick
+                      completion:^(NSString * _Nullable quickText, NSError * _Nullable quickError) {
+        if (quickError || quickText.length == 0) {
+            [self deliverText:nil final:YES error:quickError ?: [self serviceError:6 message:@"Quick translation returned no text."]
+                   completion:completion];
+            return;
+        }
+
+        // First delivery is intentionally marked non-final; the UI can show it immediately.
+        [self deliverText:quickText final:NO error:nil completion:completion];
+
+        NSError *aiConfigurationError = nil;
+        KGTHTTPTranslationProvider *aiProvider =
+            [self providerForRole:KGTConnectionProfileRoleAIContext error:&aiConfigurationError];
+
+        if (!aiProvider) {
+            [self deliverText:quickText final:YES error:aiConfigurationError completion:completion];
+            return;
+        }
+
+        [aiProvider translateText:text
+                   sourceLanguage:sourceLanguage
+                   targetLanguage:targetLanguage
+                             mode:KGTTranslationModeAIContext
+                       completion:^(NSString * _Nullable refinedText, NSError * _Nullable refineError) {
+            if (refineError || refinedText.length == 0) {
+                // Keep the successful Quick text if refinement fails.
+                [self deliverText:quickText final:YES error:refineError completion:completion];
+                return;
+            }
+            [self deliverText:refinedText final:YES error:nil completion:completion];
+        }];
+    }];
+}
+
+@end
