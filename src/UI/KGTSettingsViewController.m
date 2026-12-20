@@ -1,5 +1,6 @@
 #import "KGTSettingsViewController.h"
 #import "KGTAPIManagerViewController.h"
+#import "KGTTranslateViewController.h"
 
 @implementation KGTSettingsViewController
 
@@ -35,8 +36,16 @@
     sections.font = [UIFont systemFontOfSize:12.0 weight:UIFontWeightSemibold];
     sections.textColor = [UIColor colorWithRed:0.55 green:0.78 blue:1.0 alpha:1.0];
 
-    [card.contentView addSubview:heading];
-    [card.contentView addSubview:status];
+    UIButton *translateButton = [UIButton buttonWithType:UIButtonTypeSystem];
+    translateButton.translatesAutoresizingMaskIntoConstraints = NO;
+    translateButton.backgroundColor = [UIColor colorWithRed:0.19 green:0.42 blue:0.68 alpha:0.95];
+    translateButton.layer.cornerRadius = 12.0;
+    translateButton.contentEdgeInsets = UIEdgeInsetsMake(11.0, 15.0, 11.0, 15.0);
+    [translateButton setTitle:@"Open Translation Studio" forState:UIControlStateNormal];
+    [translateButton setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];
+    translateButton.titleLabel.font = [UIFont systemFontOfSize:14.0 weight:UIFontWeightSemibold];
+    [translateButton addTarget:self action:@selector(openTranslationStudio) forControlEvents:UIControlEventTouchUpInside];
+
     UIButton *apiButton = [UIButton buttonWithType:UIButtonTypeSystem];
     apiButton.translatesAutoresizingMaskIntoConstraints = NO;
     apiButton.backgroundColor = [UIColor colorWithRed:0.16 green:0.32 blue:0.50 alpha:0.42];
@@ -50,6 +59,7 @@
     [card.contentView addSubview:heading];
     [card.contentView addSubview:status];
     [card.contentView addSubview:sections];
+    [card.contentView addSubview:translateButton];
     [card.contentView addSubview:apiButton];
 
     [NSLayoutConstraint activateConstraints:@[
@@ -65,10 +75,19 @@
         [sections.leadingAnchor constraintEqualToAnchor:heading.leadingAnchor],
         [sections.trailingAnchor constraintEqualToAnchor:heading.trailingAnchor],
         [sections.topAnchor constraintEqualToAnchor:status.bottomAnchor constant:18.0],
+        [translateButton.leadingAnchor constraintEqualToAnchor:heading.leadingAnchor],
+        [translateButton.topAnchor constraintEqualToAnchor:sections.bottomAnchor constant:16.0],
         [apiButton.leadingAnchor constraintEqualToAnchor:heading.leadingAnchor],
-        [apiButton.topAnchor constraintEqualToAnchor:sections.bottomAnchor constant:16.0],
+        [apiButton.topAnchor constraintEqualToAnchor:translateButton.bottomAnchor constant:10.0],
         [apiButton.bottomAnchor constraintEqualToAnchor:card.contentView.bottomAnchor constant:-20.0]
     ]];
+}
+
+- (void)openTranslationStudio {
+    KGTTranslateViewController *studio = [[KGTTranslateViewController alloc] init];
+    UINavigationController *navigation = [[UINavigationController alloc] initWithRootViewController:studio];
+    navigation.modalPresentationStyle = UIModalPresentationFormSheet;
+    [self presentViewController:navigation animated:YES completion:nil];
 }
 
 - (void)openAPIManager {
