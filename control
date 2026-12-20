@@ -6,4 +6,4 @@ Description: Game text translation framework for supported iOS jailbreak environ
 Maintainer: Kyo Game Translator Contributors
 Author: Kyo Game Translator Contributors
 Section: Tweaks
-Depends: mobilesubstrate | ellekit
+Depends: mobilesubstrate | ellekit, preferenceloader
