@@ -439,7 +439,7 @@ class LiveGameRuntimeTests(unittest.TestCase):
 
     def test_overlay_window_passes_empty_touches_to_game(self):
         self.assertIn('KGTOverlayPassthroughWindow', self.runtime)
-        self.assertIn('if (!hit || hit == root || (root && ![hit isDescendantOfView:root])) return nil;', self.runtime)
+        self.assertIn('if (!hit || hit == self.rootViewController.view) return nil;', self.runtime)
         self.assertIn('interactiveModalView', self.runtime)
         self.assertIn('KGTMoveHandleView', self.runtime)
 
