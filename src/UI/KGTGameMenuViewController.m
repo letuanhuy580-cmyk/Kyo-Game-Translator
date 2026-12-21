@@ -135,6 +135,7 @@
     [content addArrangedSubview:[self actionButton:@"Quét lại ngay" subtitle:@"Thực hiện một lượt nhận diện ngay lập tức" selector:@selector(rescan)]];
     [content addArrangedSubview:[self actionButton:@"Đặt lại hai vùng" subtitle:@"Đưa khung quét và khung bản dịch về vị trí mặc định" selector:@selector(resetFrames)]];
     [content addArrangedSubview:[self actionButton:@"Chế độ dịch" subtitle:@"Chọn Dịch nhanh, AI ngữ cảnh hoặc Kết hợp" selector:@selector(chooseMode)]];
+    [content addArrangedSubview:[self actionButton:@"Sao chép log chẩn đoán" subtitle:@"Log không chứa API key, văn bản OCR hoặc nội dung yêu cầu" selector:@selector(exportDiagnostics)]];
 
     [NSLayoutConstraint activateConstraints:@[
         [scroll.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],
@@ -229,6 +230,19 @@
     button.accessibilityLabel = [NSString stringWithFormat:@"%@. %@", title, subtitle];
     [button addTarget:self action:selector forControlEvents:UIControlEventTouchUpInside];
     return button;
+}
+
+- (void)exportDiagnostics {
+    NSString *log = self.diagnosticsTextHandler ? self.diagnosticsTextHandler() : nil;
+    UIPasteboard.generalPasteboard.string = log.length > 0
+        ? log : @"Kyo Game Translator diagnostic log\nNo diagnostic events recorded.";
+
+    UIAlertController *alert = [UIAlertController
+        alertControllerWithTitle:@"Đã sao chép log"
+        message:@"Log chẩn đoán đã được sao chép. Log không chứa API key, văn bản OCR hay nội dung yêu cầu. Anh có thể dán log vào cuộc trò chuyện để em kiểm tra."
+        preferredStyle:UIAlertControllerStyleAlert];
+    [alert addAction:[UIAlertAction actionWithTitle:@"Đóng" style:UIAlertActionStyleDefault handler:nil]];
+    [self presentViewController:alert animated:YES completion:nil];
 }
 
 - (void)closeMenu {
