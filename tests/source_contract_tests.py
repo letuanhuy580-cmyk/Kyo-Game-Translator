@@ -442,12 +442,12 @@ class LiveGameRuntimeTests(unittest.TestCase):
     def test_overlay_uses_same_game_view_hierarchy_for_touch_passthrough(self):
         self.assertNotIn("KGTOverlayPassthroughWindow", self.runtime)
         self.assertIn("[parentView addSubview:rootController.view]", self.runtime)
-        self.assertIn("if (!hit || hit == self) return nil;", self.runtime)
+        self.assertIn('[self recordTouchDecision:@"pass-through"', self.runtime)
         self.assertIn("interactiveModalView", self.runtime)
         self.assertIn("KGTMoveHandleView", self.runtime)
 
     def test_touch_passthrough_decisions_are_logged_without_game_text(self):
-        self.assertIn('@"overlay.touch.%@"', self.runtime)
+        self.assertIn('@"overlay.touch.%@ candidate=%@', self.runtime)
         self.assertIn('[self recordTouchDecision:@"pass-through"', self.runtime)
         self.assertIn('[self recordTouchDecision:@"intercept-control"', self.runtime)
         self.assertIn("touchDiagnosticHandler", self.runtime)
