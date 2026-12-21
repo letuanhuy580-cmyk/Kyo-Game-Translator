@@ -2,9 +2,9 @@ ARCHS = arm64 arm64e
 INSTALL_TARGET_PROCESSES = -
 
 ifeq ($(THEOS_PACKAGE_SCHEME),rootless)
-TARGET = iphone:clang:16.5:15.0
+TARGET = iphone:clang:latest:15.0
 else
-TARGET = iphone:clang:16.5:14.0
+TARGET = iphone:clang:latest:14.0
 endif
 
 include $(THEOS)/makefiles/common.mk
@@ -35,7 +35,9 @@ KyoGameTranslator_FILES = \
 	src/GameAdapters/BlueArchive/KGTBlueArchiveAdapter.m
 
 KyoGameTranslator_CFLAGS = -fobjc-arc -Wall -Wextra
-KyoGameTranslator_FRAMEWORKS = Foundation UIKit Security Vision PhotosUI SafariServices AVFoundation
+KyoGameTranslator_SWIFT_FILES = src/Providers/KGTOfflineTranslationBridge.swift
+KyoGameTranslator_FRAMEWORKS = Foundation UIKit Security Vision PhotosUI SafariServices AVFoundation NaturalLanguage
+KyoGameTranslator_WEAK_FRAMEWORKS = Translation
 KyoGameTranslator_PRIVATE_FRAMEWORKS =
 KyoGameTranslator_LIBRARIES =
 
@@ -60,7 +62,9 @@ KyoGameTranslatorPrefs_FILES = \
 	src/UI/KGTAPIManagerViewController.m \
 	src/UI/KGTTranslateViewController.m
 KyoGameTranslatorPrefs_CFLAGS = -fobjc-arc -Wall -Wextra
-KyoGameTranslatorPrefs_FRAMEWORKS = Foundation UIKit Security Vision PhotosUI SafariServices
+KyoGameTranslatorPrefs_SWIFT_FILES = src/Providers/KGTOfflineTranslationBridge.swift
+KyoGameTranslatorPrefs_FRAMEWORKS = Foundation UIKit Security Vision PhotosUI SafariServices NaturalLanguage
+KyoGameTranslatorPrefs_WEAK_FRAMEWORKS = Translation
 KyoGameTranslatorPrefs_PRIVATE_FRAMEWORKS = Preferences
 KyoGameTranslatorPrefs_INSTALL_PATH = /Library/PreferenceBundles
 KyoGameTranslatorPrefs_RESOURCE_DIRS = Preferences/Resources
