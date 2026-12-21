@@ -64,6 +64,17 @@ jobs:
           clone_with_retry https://github.com/theos/sdks.git "$RUNNER_TEMP/theos-sdks"
           mkdir -p "$RUNNER_TEMP/theos/sdks"
           cp -R "$RUNNER_TEMP/theos-sdks/." "$RUNNER_TEMP/theos/sdks/"
+
+          # The community Theos SDK bundle may lag behind Apple's Translation
+          # framework. Copy the active Xcode iPhoneOS SDK into Theos so headers
+          # for iOS 18+ are available to both Objective-C and Swift compilation.
+          iphone_sdk_path="$(xcrun --sdk iphoneos --show-sdk-path)"
+          iphone_sdk_version="$(xcrun --sdk iphoneos --show-sdk-version)"
+          iphone_sdk_dest="$RUNNER_TEMP/theos/sdks/iPhoneOS${iphone_sdk_version}.sdk"
+          rm -rf "$iphone_sdk_dest"
+          ditto "$iphone_sdk_path" "$iphone_sdk_dest"
+          echo "Using Xcode iPhoneOS SDK $iphone_sdk_version at $iphone_sdk_dest"
+
           echo "THEOS=$RUNNER_TEMP/theos" >> "$GITHUB_ENV"
 
       - name: Build and extract app-injectable dylib
