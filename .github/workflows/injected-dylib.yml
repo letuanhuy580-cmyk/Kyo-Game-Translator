@@ -73,7 +73,21 @@ jobs:
           iphone_sdk_dest="$RUNNER_TEMP/theos/sdks/iPhoneOS${iphone_sdk_version}.sdk"
           rm -rf "$iphone_sdk_dest"
           ditto "$iphone_sdk_path" "$iphone_sdk_dest"
-          echo "Using Xcode iPhoneOS SDK $iphone_sdk_version at $iphone_sdk_dest"
+
+          # Xcode's public iOS SDK intentionally omits certain private framework
+          # link stubs. The PreferenceLoader bundle links Apple's Preferences
+          # private framework, whose Theos SDK stub must be preserved.
+          preferences_stub="$RUNNER_TEMP/theos-sdks/iPhoneOS16.5.sdk/System/Library/PrivateFrameworks/Preferences.framework/Preferences.tbd"
+          if [ ! -f "$preferences_stub" ]; then
+            echo "Missing Theos Preferences.tbd stub at $preferences_stub" >&2
+            exit 1
+          fi
+          preferences_dest="$iphone_sdk_dest/System/Library/PrivateFrameworks/Preferences.framework"
+          mkdir -p "$preferences_dest"
+          cp "$preferences_stub" "$preferences_dest/Preferences.tbd"
+          test -f "$preferences_dest/Preferences.tbd"
+
+          echo "Using Xcode iPhoneOS SDK $iphone_sdk_version plus Theos Preferences linker stub at $iphone_sdk_dest"
 
           echo "THEOS=$RUNNER_TEMP/theos" >> "$GITHUB_ENV"
 
