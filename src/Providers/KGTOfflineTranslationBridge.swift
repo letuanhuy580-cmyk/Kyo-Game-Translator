@@ -39,15 +39,14 @@ private func kgtTranslateLocally(_ text: String, targetCode: String) async throw
 
     let source = Locale.Language(identifier: sourceCode)
     let target = Locale.Language(identifier: targetCode)
-    let availability = LanguageAvailability(preferredStrategy: .lowLatency)
+    let availability = LanguageAvailability()
     let status = await availability.status(from: source, to: target)
 
     switch status {
     case .installed:
         let session = TranslationSession(
             installedSource: source,
-            target: target,
-            preferredStrategy: .lowLatency
+            target: target
         )
         let response = try await session.translate(text)
         let translated = response.targetText.trimmingCharacters(in: .whitespacesAndNewlines)
