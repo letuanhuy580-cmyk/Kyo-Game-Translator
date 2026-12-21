@@ -45,7 +45,7 @@
 - (UIView *)newCornerHandle {
     UIView *handle = [[KGTResizeHandleView alloc] initWithFrame:CGRectMake(0, 0, 30, 30)];
     handle.backgroundColor = [UIColor colorWithRed:0.10 green:0.48 blue:0.78 alpha:0.98];
-    handle.layer.cornerRadius = 11.0;
+    handle.layer.cornerRadius = 15.0;
     handle.layer.borderWidth = 2.0;
     handle.layer.borderColor = UIColor.whiteColor.CGColor;
     handle.accessibilityLabel = @"Resize frame corner";
@@ -56,8 +56,8 @@
 - (void)layoutSubviews {
     [super layoutSubviews];
     self.topLeftHandle.frame = CGRectMake(1, 1, 30, 30);
-    self.bottomRightHandle.frame = CGRectMake(MAX(0, self.bounds.size.width - 23),
-                                               MAX(0, self.bounds.size.height - 23), 22, 22);
+    self.bottomRightHandle.frame = CGRectMake(MAX(0, self.bounds.size.width - 31),
+                                               MAX(0, self.bounds.size.height - 31), 30, 30);
 }
 
 - (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event {
@@ -182,10 +182,10 @@
         _glassView.userInteractionEnabled = NO;
 
         _topLeftHandle = [[KGTResizeHandleView alloc] initWithFrame:CGRectMake(0, 0, 30, 30)];
-        _bottomRightHandle = [[KGTResizeHandleView alloc] initWithFrame:CGRectMake(0, 0, 22, 22)];
+        _bottomRightHandle = [[KGTResizeHandleView alloc] initWithFrame:CGRectMake(0, 0, 30, 30)];
         for (UIView *handle in @[_topLeftHandle, _bottomRightHandle]) {
             handle.backgroundColor = [UIColor colorWithRed:0.10 green:0.48 blue:0.78 alpha:0.98];
-            handle.layer.cornerRadius = 11.0;
+            handle.layer.cornerRadius = 15.0;
             handle.layer.borderWidth = 2.0;
             handle.layer.borderColor = UIColor.whiteColor.CGColor;
             handle.accessibilityLabel = @"Resize translation frame corner";
@@ -217,9 +217,9 @@
 
 - (void)layoutSubviews {
     [super layoutSubviews];
-    self.topLeftHandle.frame = CGRectMake(1, 1, 22, 22);
-    self.bottomRightHandle.frame = CGRectMake(MAX(0, self.bounds.size.width - 23),
-                                               MAX(0, self.bounds.size.height - 23), 22, 22);
+    self.topLeftHandle.frame = CGRectMake(1, 1, 30, 30);
+    self.bottomRightHandle.frame = CGRectMake(MAX(0, self.bounds.size.width - 31),
+                                               MAX(0, self.bounds.size.height - 31), 30, 30);
 }
 
 - (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event {
