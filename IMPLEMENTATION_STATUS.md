@@ -1,52 +1,57 @@
 # Kyo Game Translator — implementation status
 
-Last reviewed: 2026-12-20  
+Last reviewed: 2026-12-21  
 Branch: `dev/theos-scaffold`  
-Product target: V1.0 · iOS jailbreak · Blue Archive first · `.dylib` + `.deb`
+Product target: V1.0 · Blue Archive first · jailbreak rootful/rootless and app-injected non-JB dylib
 
-## Verified repository state
+## Implemented in source
 
-The development branch contains native Objective-C source for a Theos tweak and PreferenceLoader bundle. The source has compile-level implementations for the provider manager, credentials/profiles, HTTP translation adapters and manual Translation Studio. These are source-level implementations, not proof of successful use on an iPhone.
+- Theos tweak and PreferenceLoader bundle, Settings entry, API Manager and Translation Studio.
+- Multiple provider accounts and connection profiles; credentials are stored through the iOS Keychain.
+- OpenAI, Gemini, DeepL and custom HTTPS provider adapters; explicit Quick, AI Context and Hybrid routing.
+- Model picker for supported provider presets, plus custom Model ID entry.
+- AI game-context editor. The context is only added to AI Context / Hybrid requests.
+- Vision OCR adapter, normalized text bounds and confidence reporting.
+- Live overlay runtime with separate scan and translation regions, two corner resize handles per region, lock/unlock, adjustable glass opacity, OCR diagnostics in the Menu, scanning pause/resume, rescan and frame reset.
+- Overlay orientation follows the host view controller; transparent overlay areas are intended to pass touches through to the game.
+- Jailbreak filter now targets the supplied Blue Archive bundle identifier: `com.nexon.bluearchive`.
 
-### Implemented in source
+## Latest CI evidence
 
-- Theos Makefile, Debian package metadata, tweak filter and PreferenceLoader bundle metadata.
-- Settings page with navigation to Translation Studio and API Manager.
-- Keychain credential storage, provider-account metadata and connection-profile persistence.
-- Multiple account entries per provider and profiles that can reference a credential.
-- Provider request adapters for OpenAI Chat Completions, Gemini generateContent, DeepL translate and a documented Custom HTTPS JSON contract.
-- Manual translation using Quick, AI Context and Hybrid (Quick first, then optional AI refinement).
-- A consent-gated API Manager connection test using only a fixed English test phrase.
-- Vision OCR adapter for caller-provided image buffers; OCR output includes text, confidence and normalized bounding boxes and is not persisted.
-- Draggable, collapsible, pinch-resizable Premium Glass panel and a coordinator that attaches to an explicitly supplied host window.
-- A fail-closed Blue Archive adapter; the tweak entry point remains intentionally inert.
+- Latest rootful/rootless successful run #179: commit `518d4755b35a0d221471d52f9ad5c3a4d0600a76` (2026-12-21).
+- Source contract tests and native unit tests passed.
+- Rootful and rootless package steps passed; the artifact includes both .deb packages and extracted dylibs.
+- The packaged tweak filter now targets `com.nexon.bluearchive`.
+- Latest non-jailbreak app-injected dylib run #40: commit `80c93367ee5440520fadd67a5cd94a6c26a21222` on `dev/nonjb-injected-dylib`; source validation and build passed. The artifact contains a raw universal arm64/arm64e dylib plus its injection notes.
+- Both workflow files are back to manual-only (`workflow_dispatch`) after these runs; no automatic push trigger was left enabled.
 
-## CI evidence
+## Latest bug-fix work in progress — 2026-12-21
 
-- Successful run #71: commit `78f22c399caeb4494f8ef89dc8041e29fff8665d`.
-- GitHub Actions completed both rootful and rootless package steps and uploaded four files: one `.deb` and one extracted `.dylib` for each package scheme.
-- Artifact recorded by GitHub: `kyo-game-translator-deb`, 368,052 bytes, SHA-256 `2707962a3f5f69a5785acb97ba1d371278485fdc32da8c382ef1fcbc25acc5b6`.
-- This successful run predates the API Manager connection-test commit. The next successful CI run must compile that change before it is considered build-verified.
+- AI Context translation now falls back to the active Quick profile when no AI Context profile is selected. The AI Context prompt and mode are still passed through the provider.
+- Editing an older saved API account restores an enabled Quick profile if one is missing.
+- API Manager now has a visible Đóng control for returning from the full-screen manager.
+- Both overlay regions now include a dedicated press-and-hold grip to move the frame; corner handles remain for resizing.
+- The in-game Menu now offers a copyable privacy-safe diagnostic log. It records timestamps, OCR event counts, translation mode and error domain/code only; it excludes API keys, recognized text and provider request bodies.
+- The runtime keeps the overlay window's standard root-background pass-through behavior so presented Kyo modal controls are not rejected by an over-restrictive hit test.
+- These source changes are not yet certified by a new CI run or by on-device testing. The host game's touch behavior must still be manually verified on the target app/device. No alternate game identifier was requested or added.
 
-## Not implemented or not runtime-verified
+## Not yet proven on a real device/game
 
-- No Blue Archive screenshot acquisition or live text capture is connected to OCR.
-- Overlay coordinator is not yet called by the Blue Archive adapter and has not been runtime-tested in-game.
-- No Dialogue Replacement; it remains disabled until a per-version compatibility record exists.
-- No real offline translation model.
-- No persistent translation cache, glossary or character-context store.
-- No provider capability/model discovery or reliable quota/usage reporting.
-- Python source-contract regression tests run in CI; these are not substitutes for live API, iOS Keychain, UI-on-device or game compatibility tests.
-- PreferenceLoader loading and settings interactions have not been verified on a jailbroken iPhone.
-- No Blue Archive bundle identifier or game-version compatibility record has been verified. The filter still uses `com.example.bluearchive` and the tweak constructor remains intentionally inert.
+- The runtime captures the host UIKit window with `drawViewHierarchyInRect:`. It may not include content rendered directly by Metal/Unity or another GPU surface. Therefore OCR recognition of actual Blue Archive dialogue is not yet confirmed.
+- Touch passthrough, orientation changes, resize handles and overlay behavior are source-tested but still need manual testing inside Blue Archive on the target iOS/jailbreak combination.
+- The actual app launch, crash behavior, API requests with the user's own provider account and end-to-end dialogue translation have not been certified on-device.
+- The offline provider is deliberately unavailable in this build; no built-in free on-device translation model is included.
+- Dialogue replacement remains disabled until a per-version compatibility record exists.
 
-## Installation warning
+## Non-jailbreak boundary
 
-Do not treat the current artifact as a usable Blue Archive translator. It is a development scaffold for compiling and inspecting the Settings/API components. Actual in-game integration remains disabled until tested safely on a dedicated test setup.
+The non-JB artifact is a raw Mach-O dylib. It must be embedded into an app-specific IPA by an authorized workflow and the modified app must be re-signed. A loose dylib cannot be loaded by iOS simply by copying it to Files. App integrity protections may reject modified games.
 
-## Next release gates
+## Release gates
 
-1. Compile and inspect the consent-gated connection test.
-2. Add automated tests for provider response parsing, credential/profile behavior and translation routing.
-3. Add runtime verification instructions for PreferenceLoader on the user's jailbreak/bootstrap.
-4. Build capture/OCR as a separate read-only adapter; keep in-game hook/integration disabled until game/version compatibility is established.
+1. Test the rootful or rootless package install and preference pane on the target jailbreak device.
+2. Confirm whether the actual Blue Archive render surface is visible to the current screenshot/OCR path.
+3. Test touch passthrough, orientation, frame resizing, lock, Menu diagnostics and live API translation in-game.
+4. Keep dialogue replacement disabled until explicit version compatibility testing is completed.
+
+A successful CI build proves compilation and packaging only. It does not prove game compatibility or on-device runtime correctness.
