@@ -52,7 +52,7 @@ static NSString * const KGTGameAIContextPromptKey = @"KGTGameAIContextPrompt";
     NSString *endpointString = self.account.endpointURLString;
     if (endpointString.length == 0) {
         if ([provider isEqualToString:KGTProviderOpenAI]) {
-            endpointString = @"https://api.openai.com/v1/chat/completions";
+            endpointString = @"https://api.openai.com/v1/responses";
         } else if ([provider isEqualToString:KGTProviderGemini]) {
             NSString *escapedModel = [self.account.modelIdentifier stringByAddingPercentEncodingWithAllowedCharacters:NSCharacterSet.URLPathAllowedCharacterSet];
             if (escapedModel.length == 0 || [escapedModel containsString:@"/"]) return nil;
@@ -145,9 +145,9 @@ static NSString * const KGTGameAIContextPromptKey = @"KGTGameAIContextPrompt";
     NSDictionary *body=nil;
     if([provider isEqualToString:KGTProviderOpenAI]){
         [request setValue:[NSString stringWithFormat:@"Bearer %@",apiKey] forHTTPHeaderField:@"Authorization"];
-        body=@{@"model":self.account.modelIdentifier,@"messages":@[
-            @{@"role":@"system",@"content":@"You are a careful game dialogue translator. Output only the translation."},
-            @{@"role":@"user",@"content":prompt}]};
+        body=@{@"model":self.account.modelIdentifier,
+               @"instructions":@"You are a careful game dialogue translator. Output only the translated text.",
+               @"input":prompt};
     } else if([provider isEqualToString:KGTProviderGemini]){
         [request setValue:apiKey forHTTPHeaderField:@"x-goog-api-key"];
         body=@{@"contents":@[@{@"role":@"user",@"parts":@[@{@"text":prompt}]}]};
@@ -208,14 +208,35 @@ static NSString * const KGTGameAIContextPromptKey = @"KGTGameAIContextPrompt";
 
 - (NSString *)extractTranslationFromPayload:(NSDictionary *)payload provider:(NSString *)provider {
     if([provider isEqualToString:KGTProviderOpenAI]){
+        // Responses API: output[] -> message -> content[] -> output_text.
+        id outputValue=payload[@"output"];
+        NSArray *output=[outputValue isKindOfClass:NSArray.class]?outputValue:nil;
+        NSMutableArray<NSString *> *outputParts=[NSMutableArray array];
+        for(id item in output){
+            if(![item isKindOfClass:NSDictionary.class]) continue;
+            NSDictionary *message=(NSDictionary *)item;
+            if(![message[@"type"] isEqual:@"message"]) continue;
+            id contentValue=message[@"content"];
+            NSArray *content=[contentValue isKindOfClass:NSArray.class]?contentValue:nil;
+            for(id partValue in content){
+                if(![partValue isKindOfClass:NSDictionary.class]) continue;
+                NSDictionary *part=(NSDictionary *)partValue;
+                if([part[@"type"] isEqual:@"output_text"] && [part[@"text"] isKindOfClass:NSString.class]){
+                    [outputParts addObject:part[@"text"]];
+                }
+            }
+        }
+        if(outputParts.count > 0) return [outputParts componentsJoinedByString:@"\\n"];
+
+        // Compatibility fallback for callers still targeting Chat Completions.
         id choicesValue=payload[@"choices"]; NSArray *choices=[choicesValue isKindOfClass:NSArray.class]?choicesValue:nil;
         id first=choices.firstObject; NSDictionary *choice=[first isKindOfClass:NSDictionary.class]?first:nil;
-        id messageValue=choice[@"message"]; NSDictionary *message=[messageValue isKindOfClass:NSDictionary.class]?messageValue:nil;
-        id content=message[@"content"]; if([content isKindOfClass:NSString.class]) return content;
-        if([content isKindOfClass:NSArray.class]){
+        id messageValue=choice[@"message"]; NSDictionary *legacyMessage=[messageValue isKindOfClass:NSDictionary.class]?messageValue:nil;
+        id legacyContent=legacyMessage[@"content"]; if([legacyContent isKindOfClass:NSString.class]) return legacyContent;
+        if([legacyContent isKindOfClass:NSArray.class]){
             NSMutableArray *parts=[NSMutableArray array];
-            for(id item in (NSArray *)content){if(![item isKindOfClass:NSDictionary.class])continue;id t=item[@"text"];if([t isKindOfClass:NSString.class])[parts addObject:t];}
-            return [parts componentsJoinedByString:@"\n"];
+            for(id item in (NSArray *)legacyContent){if(![item isKindOfClass:NSDictionary.class])continue;id t=item[@"text"];if([t isKindOfClass:NSString.class])[parts addObject:t];}
+            return [parts componentsJoinedByString:@"\\n"];
         }
     } else if([provider isEqualToString:KGTProviderGemini]){
         id v=payload[@"candidates"]; NSArray *c=[v isKindOfClass:NSArray.class]?v:nil; id first=c.firstObject;
