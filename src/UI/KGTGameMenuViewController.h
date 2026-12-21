@@ -18,6 +18,7 @@ NS_ASSUME_NONNULL_BEGIN
 @property (nonatomic, copy, nullable) dispatch_block_t rescanHandler;
 @property (nonatomic, copy, nullable) dispatch_block_t resetFramesHandler;
 @property (nonatomic, copy, nullable) dispatch_block_t chooseModeHandler;
+@property (nonatomic, copy, nullable) NSString * _Nullable (^diagnosticsTextHandler)(void);
 
 - (void)updateLiveStateWithScanState:(NSString *)scanState
                               ocrStatus:(NSString *)ocrStatus
