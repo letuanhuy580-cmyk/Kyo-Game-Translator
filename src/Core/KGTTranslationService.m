@@ -8,6 +8,8 @@
 #import "../Providers/KGTHTTPTranslationProvider.h"
 
 NSString * const KGTTranslationServiceErrorDomain = @"com.kyo.gametranslator.service";
+static NSString * const KGTOfflineProviderIdentifier = @"offline";
+static NSString * const KGTOfflineModelIdentifier = @"apple-translation-local";
 
 @interface KGTTranslationService ()
 @property (nonatomic, strong) KGTProviderAccountStore *accountStore;
@@ -59,6 +61,83 @@ NSString * const KGTTranslationServiceErrorDomain = @"com.kyo.gametranslator.ser
                            userInfo:@{NSLocalizedDescriptionKey: message}];
 }
 
+- (KGTConnectionProfile *)ensureActiveQuickProfileWithOfflineFallback:(NSError **)error {
+    // Restore any valid enabled Quick profile before provisioning a local one.
+    for (KGTConnectionProfile *candidate in [self.profileStore profilesForRole:KGTConnectionProfileRoleQuick]) {
+        KGTProviderAccount *candidateAccount =
+            [self.accountStore accountForCredentialIdentifier:candidate.credentialIdentifier];
+        if (candidateAccount && candidateAccount.isEnabled &&
+            [candidateAccount.providerIdentifier isEqualToString:candidate.providerIdentifier] &&
+            [candidateAccount.modelIdentifier isEqualToString:candidate.modelIdentifier]) {
+            [self.profileStore setActiveProfileIdentifier:candidate.profileIdentifier
+                                                   forRole:KGTConnectionProfileRoleQuick
+                                                     error:nil];
+            return [self.profileStore activeProfileForRole:KGTConnectionProfileRoleQuick] ?: candidate;
+        }
+    }
+
+    KGTProviderAccount *offlineAccount = nil;
+    for (KGTProviderAccount *candidate in [self.accountStore accountsForProvider:KGTOfflineProviderIdentifier]) {
+        if (candidate.isEnabled) {
+            offlineAccount = candidate;
+            break;
+        }
+    }
+
+    if (!offlineAccount) {
+        NSString *identifier = NSUUID.UUID.UUIDString;
+        offlineAccount = [[KGTProviderAccount alloc]
+            initWithAccountIdentifier:[NSString stringWithFormat:@"offline-%@", identifier]
+            providerIdentifier:KGTOfflineProviderIdentifier
+            displayName:@"Apple Translation · Cục bộ"
+            credentialIdentifier:[NSString stringWithFormat:@"offline-local-%@", identifier]
+            modelIdentifier:KGTOfflineModelIdentifier
+            endpointURLString:nil
+            enabled:YES];
+        NSError *storeError = nil;
+        if (!offlineAccount || ![self.accountStore saveAccount:offlineAccount error:&storeError]) {
+            if (error) {
+                *error = [self serviceError:7 message:storeError.localizedDescription ?:
+                    @"Không thể tạo cấu hình dịch ngoại tuyến trên thiết bị."];
+            }
+            return nil;
+        }
+    }
+
+    for (KGTConnectionProfile *candidate in [self.profileStore allProfiles]) {
+        if (candidate.role == KGTConnectionProfileRoleQuick && candidate.isEnabled &&
+            [candidate.credentialIdentifier isEqualToString:offlineAccount.credentialIdentifier] &&
+            [candidate.providerIdentifier isEqualToString:KGTOfflineProviderIdentifier] &&
+            [candidate.modelIdentifier isEqualToString:KGTOfflineModelIdentifier]) {
+            [self.profileStore setActiveProfileIdentifier:candidate.profileIdentifier
+                                                   forRole:KGTConnectionProfileRoleQuick
+                                                     error:nil];
+            return [self.profileStore activeProfileForRole:KGTConnectionProfileRoleQuick] ?: candidate;
+        }
+    }
+
+    NSString *profileIdentifier = [NSString stringWithFormat:@"offline-quick-%@", NSUUID.UUID.UUIDString];
+    KGTConnectionProfile *offlineProfile = [[KGTConnectionProfile alloc]
+        initWithProfileIdentifier:profileIdentifier
+        providerIdentifier:KGTOfflineProviderIdentifier
+        credentialIdentifier:offlineAccount.credentialIdentifier
+        modelIdentifier:KGTOfflineModelIdentifier
+        role:KGTConnectionProfileRoleQuick
+        enabled:YES];
+    NSError *profileError = nil;
+    if (![self.profileStore saveProfile:offlineProfile error:&profileError] ||
+        ![self.profileStore setActiveProfileIdentifier:profileIdentifier
+                                                forRole:KGTConnectionProfileRoleQuick
+                                                  error:&profileError]) {
+        if (error) {
+            *error = [self serviceError:8 message:profileError.localizedDescription ?:
+                @"Không thể kích hoạt cấu hình dịch ngoại tuyến."];
+        }
+        return nil;
+    }
+    return [self.profileStore activeProfileForRole:KGTConnectionProfileRoleQuick];
+}
+
 - (KGTHTTPTranslationProvider *)providerForRole:(KGTConnectionProfileRole)role error:(NSError **)error {
     KGTConnectionProfile *profile = [self.profileStore activeProfileForRole:role];
 
@@ -68,6 +147,9 @@ NSString * const KGTTranslationServiceErrorDomain = @"com.kyo.gametranslator.ser
     // simply because a separate AI Context profile has not been created yet.
     if (!profile && role == KGTConnectionProfileRoleAIContext) {
         profile = [self.profileStore activeProfileForRole:KGTConnectionProfileRoleQuick];
+    }
+    if (!profile && role == KGTConnectionProfileRoleQuick) {
+        profile = [self ensureActiveQuickProfileWithOfflineFallback:error];
     }
 
     if (!profile) {
