@@ -446,6 +446,20 @@ class LiveGameRuntimeTests(unittest.TestCase):
         self.assertIn("interactiveModalView", self.runtime)
         self.assertIn("KGTMoveHandleView", self.runtime)
 
+    def test_root_only_participates_in_hit_testing_for_interactive_controls(self):
+        self.assertIn("- (BOOL)pointInside:(CGPoint)point withEvent:(UIEvent *)event", self.runtime)
+        self.assertIn("interactiveTargetAtPoint:", self.runtime)
+        self.assertIn("point-outside-pass-through", self.runtime)
+        self.assertIn("point-inside-interactive", self.runtime)
+        self.assertIn("multipleTouchEnabled = YES", self.runtime)
+
+    def test_touch_diagnostics_include_view_chain_window_and_gesture_state(self):
+        for expected in ("candidateChain", "rootChain", "cancelsTouchesInView",
+                         "delaysTouchesBegan", "overlay.attach.hierarchy",
+                         "parentWindowMatch", "rootWindowMatch"):
+            with self.subTest(expected=expected):
+                self.assertIn(expected, self.runtime)
+
     def test_touch_passthrough_decisions_are_logged_without_game_text(self):
         self.assertIn('@"overlay.touch.%@ candidate=%@', self.runtime)
         self.assertIn('[self recordTouchDecision:@"pass-through"', self.runtime)
