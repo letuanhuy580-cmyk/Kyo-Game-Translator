@@ -1,0 +1,124 @@
+name: Theos Build
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: Run source contract tests
+        run: python3 tests/source_contract_tests.py
+
+  build:
+    needs: validate
+    runs-on: macos-15-intel
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Run native unit tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          xcrun --sdk macosx clang -fobjc-arc -fblocks -Wall -Wextra \
+            tests/native/KGTNativeTests.m \
+            src/Providers/KGTHTTPTranslationProvider.m \
+            src/APIManager/KGTProviderAccount.m \
+            src/APIManager/KGTCredentialVault.m \
+            src/Core/KGTTranslationPipeline.m \
+            src/APIManager/KGTConnectionProfile.m \
+            src/APIManager/KGTConnectionProfileStore.m \
+            -framework Foundation -framework Security \
+            -o "$RUNNER_TEMP/kgt-native-tests"
+          "$RUNNER_TEMP/kgt-native-tests"
+
+      - name: Install build dependencies and Theos
+        shell: bash
+        run: |
+          set -euo pipefail
+          brew install ldid xz dpkg
+          clone_with_retry() {
+            local url="$1"
+            local destination="$2"
+            local recursive="${3:-false}"
+            local attempt
+            for attempt in 1 2 3; do
+              rm -rf "$destination"
+              if [ "$recursive" = "true" ]; then
+                if git clone --depth 1 --recursive --shallow-submodules "$url" "$destination"; then
+                  return 0
+                fi
+              else
+                if git clone --depth 1 "$url" "$destination"; then
+                  return 0
+                fi
+              fi
+              echo "Clone attempt $attempt failed for $url; retrying…"
+              sleep $((attempt * 5))
+            done
+            echo "Unable to clone $url after three attempts." >&2
+            return 1
+          }
+          clone_with_retry https://github.com/theos/theos.git "$RUNNER_TEMP/theos" true
+          clone_with_retry https://github.com/theos/sdks.git "$RUNNER_TEMP/theos-sdks"
+          mkdir -p "$RUNNER_TEMP/theos/sdks"
+          cp -R "$RUNNER_TEMP/theos-sdks/." "$RUNNER_TEMP/theos/sdks/"
+          echo "THEOS=$RUNNER_TEMP/theos" >> "$GITHUB_ENV"
+
+      - name: Build rootful package
+        shell: bash
+        run: |
+          set -euo pipefail
+          make clean package FINALPACKAGE=1
+          mkdir -p artifacts/rootful
+          package="$(find packages -maxdepth 1 -type f -name '*.deb' -print -quit)"
+          test -n "$package"
+          cp "$package" artifacts/rootful/
+          extract_dir="$RUNNER_TEMP/kgt-rootful-extract"
+          mkdir -p "$extract_dir"
+          dpkg-deb -x "$package" "$extract_dir"
+          dylib="$(find "$extract_dir" -type f -name 'KyoGameTranslator.dylib' -print -quit)"
+          test -n "$dylib"
+          cp "$dylib" artifacts/rootful/KyoGameTranslator.dylib
+
+      - name: Build rootless package
+        shell: bash
+        run: |
+          set -euo pipefail
+          make clean
+          rm -f packages/*.deb
+          make package FINALPACKAGE=1 THEOS_PACKAGE_SCHEME=rootless
+          mkdir -p artifacts/rootless
+          package="$(find packages -maxdepth 1 -type f -name '*.deb' -print -quit)"
+          test -n "$package"
+          cp "$package" artifacts/rootless/
+          extract_dir="$RUNNER_TEMP/kgt-rootless-extract"
+          mkdir -p "$extract_dir"
+          dpkg-deb -x "$package" "$extract_dir"
+          dylib="$(find "$extract_dir" -type f -name 'KyoGameTranslator.dylib' -print -quit)"
+          test -n "$dylib"
+          cp "$dylib" artifacts/rootless/KyoGameTranslator.dylib
+
+      - name: Upload tweak packages
+        uses: actions/upload-artifact@v7
+        with:
+          name: kyo-game-translator-deb
+          path: |
+            artifacts/rootful/*.deb
+            artifacts/rootful/*.dylib
+            artifacts/rootless/*.deb
+            artifacts/rootless/*.dylib
+          if-no-files-found: error
+          retention-days: 14
