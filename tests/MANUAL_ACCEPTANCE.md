@@ -40,9 +40,14 @@ This checklist is for a test device/build only. It does not claim the app/game i
 
 - [ ] Confirm Offline is shown as unavailable until a real on-device translation model is integrated.
 - [ ] Confirm OCR is not presented as translation.
-- [ ] Confirm the Blue Archive bundle filter remains a placeholder until the actual bundle identifier is verified.
+- [ ] Confirm the jailbreak bundle filter targets `com.nexon.bluearchive`.
+- [ ] Confirm the tweak attaches only to Blue Archive and does not launch its overlay in unrelated apps.
+- [ ] In Blue Archive, verify the scan and translation frames appear and can be resized from both corner handles.
+- [ ] Verify locking hides editing controls without blocking game taps; verify unlocking restores editing.
+- [ ] Verify the Menu shows OCR status, latest recognized text, latest translation and provider error state.
+- [ ] Verify portrait/landscape changes keep the overlay aligned with the game window.
+- [ ] Verify actual game dialogue is visible to OCR. A successful dylib load alone is not sufficient, especially for GPU-rendered scenes.
 - [ ] Confirm Dialogue Replacement stays disabled until a game-version compatibility record is approved.
-- [ ] Confirm the tweak entry point remains inert in this scaffold.
 
 ## Release evidence
 
