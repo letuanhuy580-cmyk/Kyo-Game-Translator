@@ -581,6 +581,8 @@ class OfflineTranslationContractTests(unittest.TestCase):
 
     def test_offline_bridge_uses_on_device_translation_framework(self):
         self.assertIn("import Translation", self.bridge)
+        self.assertIn("weak_import", self.bridge_header)
+        self.assertIn("KGTOfflineTranslate", self.provider)
         self.assertIn("TranslationSession", self.bridge)
         self.assertIn("LanguageAvailability", self.bridge)
         self.assertIn("preferredStrategy: .lowLatency", self.bridge)
