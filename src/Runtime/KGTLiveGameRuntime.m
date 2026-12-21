@@ -43,9 +43,9 @@
 }
 
 - (UIView *)newCornerHandle {
-    UIView *handle = [[KGTResizeHandleView alloc] initWithFrame:CGRectMake(0, 0, 22, 22)];
+    UIView *handle = [[KGTResizeHandleView alloc] initWithFrame:CGRectMake(0, 0, 30, 30)];
     handle.backgroundColor = [UIColor colorWithRed:0.10 green:0.48 blue:0.78 alpha:0.98];
-    handle.layer.cornerRadius = 11.0;
+    handle.layer.cornerRadius = 15.0;
     handle.layer.borderWidth = 2.0;
     handle.layer.borderColor = UIColor.whiteColor.CGColor;
     handle.accessibilityLabel = @"Resize frame corner";
@@ -55,9 +55,9 @@
 
 - (void)layoutSubviews {
     [super layoutSubviews];
-    self.topLeftHandle.frame = CGRectMake(1, 1, 22, 22);
-    self.bottomRightHandle.frame = CGRectMake(MAX(0, self.bounds.size.width - 23),
-                                               MAX(0, self.bounds.size.height - 23), 22, 22);
+    self.topLeftHandle.frame = CGRectMake(1, 1, 30, 30);
+    self.bottomRightHandle.frame = CGRectMake(MAX(0, self.bounds.size.width - 31),
+                                               MAX(0, self.bounds.size.height - 31), 30, 30);
 }
 
 - (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event {
@@ -181,11 +181,11 @@
         _translationLabel.userInteractionEnabled = NO;
         _glassView.userInteractionEnabled = NO;
 
-        _topLeftHandle = [[KGTResizeHandleView alloc] initWithFrame:CGRectMake(0, 0, 22, 22)];
-        _bottomRightHandle = [[KGTResizeHandleView alloc] initWithFrame:CGRectMake(0, 0, 22, 22)];
+        _topLeftHandle = [[KGTResizeHandleView alloc] initWithFrame:CGRectMake(0, 0, 30, 30)];
+        _bottomRightHandle = [[KGTResizeHandleView alloc] initWithFrame:CGRectMake(0, 0, 30, 30)];
         for (UIView *handle in @[_topLeftHandle, _bottomRightHandle]) {
             handle.backgroundColor = [UIColor colorWithRed:0.10 green:0.48 blue:0.78 alpha:0.98];
-            handle.layer.cornerRadius = 11.0;
+            handle.layer.cornerRadius = 15.0;
             handle.layer.borderWidth = 2.0;
             handle.layer.borderColor = UIColor.whiteColor.CGColor;
             handle.accessibilityLabel = @"Resize translation frame corner";
@@ -217,9 +217,9 @@
 
 - (void)layoutSubviews {
     [super layoutSubviews];
-    self.topLeftHandle.frame = CGRectMake(1, 1, 22, 22);
-    self.bottomRightHandle.frame = CGRectMake(MAX(0, self.bounds.size.width - 23),
-                                               MAX(0, self.bounds.size.height - 23), 22, 22);
+    self.topLeftHandle.frame = CGRectMake(1, 1, 30, 30);
+    self.bottomRightHandle.frame = CGRectMake(MAX(0, self.bounds.size.width - 31),
+                                               MAX(0, self.bounds.size.height - 31), 30, 30);
 }
 
 - (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event {
@@ -381,6 +381,7 @@
 @property (nonatomic, strong) UIButton *glassButton;
 @property (nonatomic, strong) UIButton *menuButton;
 @property (nonatomic, strong) UIButton *unlockBubble;
+@property (nonatomic, weak) KGTGameMenuViewController *menuController;
 @property (nonatomic, strong) KGTVisionOCRAdapter *ocrAdapter;
 @property (nonatomic, strong) KGTTranslationService *translationService;
 @property (nonatomic, strong) NSTimer *captureTimer;
@@ -724,6 +725,7 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
         isScanning:self.scanning];
 
     __weak typeof(self) weakSelf = self;
+    self.menuController = menu;
     menu.openAPIHandler = ^{ [weakSelf openAPIManager]; };
     menu.openAIContextHandler = ^{ [weakSelf presentAIContextEditor]; };
     menu.toggleScanningHandler = ^{
@@ -763,8 +765,28 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
     }
 }
 
+- (NSString *)currentTranslationModeName {
+    return self.translationMode == KGTTranslationModeAIContext
+        ? @"AI ngữ cảnh" : (self.translationMode == KGTTranslationModeHybrid ? @"Kết hợp" : @"Dịch nhanh");
+}
+
+- (void)refreshMenuDiagnostics {
+    KGTGameMenuViewController *menu = self.menuController;
+    if (!menu || !menu.isViewLoaded) return;
+    NSString *recognized = self.lastRecognizedText.length > 0 ? self.lastRecognizedText : @"Chưa nhận được chữ trong vùng quét.";
+    NSString *translated = self.lastTranslationText.length > 0 ? self.lastTranslationText : @"Chưa có bản dịch.";
+    [menu updateLiveStateWithScanState:self.scanning ? @"Đang bật" : @"Đang tạm dừng"
+                             ocrStatus:self.ocrStatusText ?: @"Đang chờ"
+                        recognizedText:recognized
+                         translatedText:translated
+                   translationErrorText:self.lastTranslationError ?: @""
+                       translationMode:[self currentTranslationModeName]
+                           isScanning:self.scanning];
+}
+
 - (void)updateOCRStatus:(NSString *)status {
     self.ocrStatusText = status.length > 0 ? [status copy] : @"Đang chờ";
+    [self refreshMenuDiagnostics];
 }
 
 - (void)showTranslationModePicker {
@@ -924,8 +946,10 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
                 [strongSelf.translationFrame setTranslation:translatedText];
                 strongSelf.lastTranslationText = [translatedText copy];
                 strongSelf.lastTranslationError = @"";
+                [strongSelf refreshMenuDiagnostics];
             } else {
                 strongSelf.lastTranslationError = error.localizedDescription ?: @"Kiểm tra cấu hình dịch vụ";
+                [strongSelf refreshMenuDiagnostics];
                 [strongSelf updateOCRStatus:@"OCR đã chạy · Dịch chưa thành công; mở Menu để xem lỗi"];
             }
         }
