@@ -1,0 +1,106 @@
+name: Publish Kyo Game Translator build 2026-12-21
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - .github/workflows/publish-build-2026-12-21.yml
+  workflow_dispatch:
+
+permissions:
+  actions: read
+  contents: write
+
+jobs:
+  publish-release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Download successful jailbreak build #179
+        uses: actions/download-artifact@v4
+        with:
+          name: kyo-game-translator-deb
+          repository: ${{ github.repository }}
+          run-id: 50797694890
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: incoming/jailbreak
+
+      - name: Download successful non-jailbreak injected build #40
+        uses: actions/download-artifact@v4
+        with:
+          name: kyo-game-translator-injected-dylib
+          repository: ${{ github.repository }}
+          run-id: 50801580908
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: incoming/nonjb
+
+      - name: Prepare and verify release assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p release-assets
+          rootful_deb="$(find incoming/jailbreak -type f -name '*iphoneos-arm.deb' -print -quit)"
+          rootless_deb="$(find incoming/jailbreak -type f -name '*iphoneos-arm64.deb' -print -quit)"
+          rootful_dylib="$(find incoming/jailbreak -type f -path '*/rootful/KyoGameTranslator.dylib' -print -quit)"
+          rootless_dylib="$(find incoming/jailbreak -type f -path '*/rootless/KyoGameTranslator.dylib' -print -quit)"
+          nonjb_dylib="$(find incoming/nonjb -type f -name 'KyoGameTranslator.dylib' -print -quit)"
+          for file in "$rootful_deb" "$rootless_deb" "$rootful_dylib" "$rootless_dylib" "$nonjb_dylib"; do
+            test -n "$file"
+            test -s "$file"
+          done
+          cp "$rootful_deb" release-assets/KyoGameTranslator-rootful.deb
+          cp "$rootless_deb" release-assets/KyoGameTranslator-rootless.deb
+          cp "$rootful_dylib" release-assets/KyoGameTranslator-rootful.dylib
+          cp "$rootless_dylib" release-assets/KyoGameTranslator-rootless.dylib
+          cp "$nonjb_dylib" release-assets/KyoGameTranslator-nonjb-injected.dylib
+          cat > release-assets/README-BUILD.txt <<'EOF'
+          Kyo Game Translator — Development build 2026-12-21
+
+          This pre-release contains five build outputs:
+          - KyoGameTranslator-rootful.deb and KyoGameTranslator-rootful.dylib
+          - KyoGameTranslator-rootless.deb and KyoGameTranslator-rootless.dylib
+          - KyoGameTranslator-nonjb-injected.dylib
+
+          Sources:
+          - Jailbreak rootful/rootless: Theos Build #179
+            https://github.com/letuanhuy580-cmyk/Kyo-Game-Translator/actions/runs/50797694890
+          - Non-JB app-injected dylib: Injected Dylib Build #40
+            https://github.com/letuanhuy580-cmyk/Kyo-Game-Translator/actions/runs/50801580908
+
+          Target game bundle ID: com.nexon.bluearchive
+          CI validated compilation and packaging. It did not certify runtime behavior on a device.
+          The non-JB dylib is a component for an app-specific IPA embedding and re-signing workflow;
+          it is not a standalone installable app and cannot be injected into an unmodified game by
+          simply copying the file onto the device.
+          Actual in-game OCR, touch passthrough, orientation, and end-to-end translation still
+          require manual validation on a supported device.
+          EOF
+          (cd release-assets && sha256sum KyoGameTranslator-rootful.deb KyoGameTranslator-rootful.dylib KyoGameTranslator-rootless.deb KyoGameTranslator-rootless.dylib KyoGameTranslator-nonjb-injected.dylib > SHA256SUMS.txt)
+          (cd release-assets && zip -q KyoGameTranslator-All-Builds-2026-12-21.zip KyoGameTranslator-rootful.deb KyoGameTranslator-rootful.dylib KyoGameTranslator-rootless.deb KyoGameTranslator-rootless.dylib KyoGameTranslator-nonjb-injected.dylib README-BUILD.txt SHA256SUMS.txt)
+          echo "Prepared files:"
+          ls -lh release-assets
+          test "$(find release-assets -maxdepth 1 -type f | wc -l | tr -d ' ')" -eq 8
+
+      - name: Publish GitHub pre-release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: dev-2026-12-21
+          name: Kyo Game Translator — Development Build 2026-12-21
+          prerelease: true
+          draft: false
+          make_latest: false
+          fail_on_unmatched_files: true
+          files: release-assets/*
+          body: |
+            Development pre-release built on 2026-12-21.
+
+            Includes rootful and rootless jailbreak packages and libraries, plus the non-jailbreak app-injected library.
+
+            CI passed for Theos Build #179 and Injected Dylib Build #40. These results prove compilation and packaging only, not real-device/game compatibility.
+
+            Target adapter: Blue Archive (com.nexon.bluearchive).
+
+            The non-JB dylib requires an app-specific IPA embedding and re-signing workflow. It is not a standalone IPA.
+
+            See README-BUILD.txt and SHA256SUMS.txt in the assets.
