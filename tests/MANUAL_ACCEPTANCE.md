@@ -10,6 +10,7 @@ This checklist is for a test device/build only. It does not claim the app/game i
 - [ ] A successful result appears in the translation box and Copy translation copies only that result.
 - [ ] Hiển thị nổi shows the original and translation in the floating panel inside the Demo Host app's own window.
 - [ ] The panel can be dragged, pinched to resize, collapsed, hidden and reopened.
+- [ ] Each live frame has a dedicated grip: press and hold, then drag to move quickly; corner handles continue to resize.
 - [ ] When no Quick profile exists, the UI clearly tells the user to open Cài API.
 - [ ] Verify no source text, translation, prompt or screenshot is persisted by default.
 
@@ -20,6 +21,9 @@ This checklist is for a test device/build only. It does not claim the app/game i
 - [ ] OpenAI and Gemini forms explain that an exact Model ID is required; DeepL does not require one in this build.
 - [ ] Custom HTTPS API requires a valid HTTPS endpoint and Model ID.
 - [ ] Save a credential and verify Kyo automatically creates and selects a Quick → Vietnamese profile.
+- [ ] Edit a legacy account with no enabled Quick profile and verify Kyo recreates one.
+- [ ] Switch to AI Context without an AI Context profile and verify the active Quick profile is used as a fallback rather than returning an empty result.
+- [ ] Verify the API Manager has a Đóng button that returns to the prior screen or dismisses the full-screen manager.
 - [ ] Confirm API keys are stored in Keychain and never appear in NSUserDefaults, repository files, app logs or build artifacts.
 - [ ] Edit a connection without entering a replacement key; verify the existing key remains usable.
 - [ ] Edit a connection with a replacement key; verify the new key is used.
@@ -44,6 +48,8 @@ This checklist is for a test device/build only. It does not claim the app/game i
 - [ ] Confirm the tweak attaches only to Blue Archive and does not launch its overlay in unrelated apps.
 - [ ] In Blue Archive, verify the scan and translation frames appear and can be resized from both corner handles.
 - [ ] Verify locking hides editing controls without blocking game taps; verify unlocking restores editing.
+- [ ] Verify only toolbar buttons, move/resize grips and an open Kyo modal consume touches; blank overlay space passes taps to the game.
+- [ ] Open the Menu and copy the diagnostic log; verify it contains no API key, recognized text or request body.
 - [ ] Verify the Menu shows OCR status, latest recognized text, latest translation and provider error state.
 - [ ] Verify portrait/landscape changes keep the overlay aligned with the game window.
 - [ ] Verify actual game dialogue is visible to OCR. A successful dylib load alone is not sufficient, especially for GPU-rendered scenes.
