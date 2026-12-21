@@ -581,14 +581,16 @@ class OfflineTranslationContractTests(unittest.TestCase):
         self.assertIn("KyoGameTranslator_SWIFT_FILES", self.makefile)
         self.assertIn("KyoGameTranslatorPrefs_SWIFT_FILES", self.makefile)
         self.assertIn("Translation", self.makefile)
+        self.assertIn("SwiftUI", self.makefile)
         self.assertIn("NaturalLanguage", self.makefile)
 
     def test_offline_bridge_uses_on_device_translation_framework(self):
         self.assertIn("import Translation", self.bridge)
         self.assertIn("weak_import", self.bridge_header)
         self.assertIn("KGTOfflineTranslate", self.provider)
-        self.assertIn("TranslationSession", self.bridge)
         self.assertIn("LanguageAvailability()", self.bridge)
+        self.assertIn("translationTask(source: source, target: target)", self.bridge)
+        self.assertIn("UIHostingController", self.bridge)
         self.assertIn("NLLanguageRecognizer", self.bridge)
         self.assertIn('@_cdecl("KGTOfflineTranslate")', self.bridge)
 
