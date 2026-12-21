@@ -148,6 +148,32 @@
     ]];
 }
 
+- (void)updateLiveStateWithScanState:(NSString *)scanState
+                              ocrStatus:(NSString *)ocrStatus
+                         recognizedText:(NSString *)recognizedText
+                          translatedText:(NSString *)translatedText
+                    translationErrorText:(NSString *)translationErrorText
+                        translationMode:(NSString *)translationMode
+                            isScanning:(BOOL)isScanning {
+    self.scanStateText = [scanState copy] ?: @"Đang chờ";
+    self.ocrStatusText = [ocrStatus copy] ?: @"Đang chờ";
+    self.recognizedText = [recognizedText copy] ?: @"Chưa nhận được chữ.";
+    self.translatedText = [translatedText copy] ?: @"Chưa có bản dịch.";
+    self.translationErrorText = [translationErrorText copy] ?: @"";
+    self.translationModeText = [translationMode copy] ?: @"Dịch nhanh";
+    self.isScanning = isScanning;
+
+    self.scanStateLabel.text = self.scanStateText;
+    self.ocrStatusLabel.text = self.ocrStatusText;
+    self.recognizedLabel.text = self.recognizedText;
+    self.translatedLabel.text = self.translatedText;
+    self.errorLabel.text = self.translationErrorText;
+    self.errorLabel.hidden = self.translationErrorText.length == 0;
+    self.modeLabel.text = [NSString stringWithFormat:@"Chế độ dịch: %@", self.translationModeText];
+    [self.scanToggleButton setTitle:[NSString stringWithFormat:@"%@\nBật hoặc tạm dừng OCR trong vùng đã chọn",
+        self.isScanning ? @"Tạm dừng quét" : @"Tiếp tục quét"] forState:UIControlStateNormal];
+}
+
 - (UILabel *)labelWithText:(NSString *)text size:(CGFloat)size weight:(UIFontWeight)weight color:(UIColor *)color {
     UILabel *label = [[UILabel alloc] initWithFrame:CGRectZero];
     label.translatesAutoresizingMaskIntoConstraints = NO;
