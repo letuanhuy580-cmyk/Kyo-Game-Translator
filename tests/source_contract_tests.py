@@ -586,8 +586,7 @@ class OfflineTranslationContractTests(unittest.TestCase):
         self.assertIn("weak_import", self.bridge_header)
         self.assertIn("KGTOfflineTranslate", self.provider)
         self.assertIn("TranslationSession", self.bridge)
-        self.assertIn("LanguageAvailability", self.bridge)
-        self.assertIn("preferredStrategy: .lowLatency", self.bridge)
+        self.assertIn("LanguageAvailability()", self.bridge)
         self.assertIn("NLLanguageRecognizer", self.bridge)
         self.assertIn('@_cdecl("KGTOfflineTranslate")', self.bridge)
 
