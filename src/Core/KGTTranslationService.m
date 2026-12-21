@@ -147,16 +147,19 @@ static NSString * const KGTOfflineModelIdentifier = @"apple-translation-local";
     // simply because a separate AI Context profile has not been created yet.
     if (!profile && role == KGTConnectionProfileRoleAIContext) {
         profile = [self.profileStore activeProfileForRole:KGTConnectionProfileRoleQuick];
+        if (!profile) {
+            profile = [self ensureActiveQuickProfileWithOfflineFallback:error];
+        }
     }
     if (!profile && role == KGTConnectionProfileRoleQuick) {
         profile = [self ensureActiveQuickProfileWithOfflineFallback:error];
     }
 
     if (!profile) {
-        if (error) {
+        if (error && !*error) {
             *error = [self serviceError:1 message:(role == KGTConnectionProfileRoleQuick
-                ? @"No active Quick profile is selected. Save or select a Quick profile in Engine / API Manager."
-                : @"No active AI Context or Quick profile is selected. Save an API connection in Engine / API Manager.")];
+                ? @"No active Quick profile is selected. A local fallback could not be created."
+                : @"No active AI Context or Quick profile is selected. A local fallback could not be created.")];
         }
         return nil;
     }
