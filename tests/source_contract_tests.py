@@ -397,7 +397,8 @@ class LiveGameRuntimeTests(unittest.TestCase):
         self.assertIn("[host drawViewHierarchyInRect:host.bounds afterScreenUpdates:NO]", self.runtime)
         self.assertIn("cropImage:snapshot toHostRect:sourceRect", self.runtime)
         self.assertIn("recognizeTextInImage:crop", self.runtime)
-        self.assertIn("not the higher-level overlay window", self.runtime)
+        self.assertIn("temporarily during", self.runtime)
+        self.assertIn("self.rootView.hidden = YES", self.runtime)
 
     def test_translation_runs_only_when_recognized_text_changes(self):
         self.assertIn("isEqualToString:strongSelf.lastRecognizedText", self.runtime)
@@ -435,13 +436,15 @@ class LiveGameRuntimeTests(unittest.TestCase):
         self.assertIn('return YES;', self.runtime)
         self.assertIn('preferredInterfaceOrientationForPresentation', self.runtime)
         self.assertIn('layoutHandler(self.view.bounds.size)', self.runtime)
-        self.assertIn('runtime.overlayWindow.frame = hostBounds', self.runtime)
+        self.assertIn("runtime.rootView.frame = container.bounds", self.runtime)
+        self.assertIn("[parentController addChildViewController:rootController]", self.runtime)
 
-    def test_overlay_window_passes_empty_touches_to_game(self):
-        self.assertIn('KGTOverlayPassthroughWindow', self.runtime)
-        self.assertIn('if (!hit || hit == self.rootViewController.view) return nil;', self.runtime)
-        self.assertIn('interactiveModalView', self.runtime)
-        self.assertIn('KGTMoveHandleView', self.runtime)
+    def test_overlay_uses_same_game_view_hierarchy_for_touch_passthrough(self):
+        self.assertNotIn("KGTOverlayPassthroughWindow", self.runtime)
+        self.assertIn("[parentView addSubview:rootController.view]", self.runtime)
+        self.assertIn("if (!hit || hit == self) return nil;", self.runtime)
+        self.assertIn("interactiveModalView", self.runtime)
+        self.assertIn("KGTMoveHandleView", self.runtime)
 
     def test_modal_api_manager_accepts_table_rows_and_non_control_touches(self):
         self.assertIn('isInsideInteractiveModal:', self.runtime)
@@ -495,6 +498,12 @@ class ContextAndModelSelectionTests(unittest.TestCase):
         service = source("src/Core/KGTTranslationService.m")
         self.assertIn("AI Context is an enhancement", service)
         self.assertIn("activeProfileForRole:KGTConnectionProfileRoleQuick", service)
+
+    def test_missing_quick_profile_bootstraps_local_offline_profile(self):
+        service = source("src/Core/KGTTranslationService.m")
+        self.assertIn("ensureActiveQuickProfileWithOfflineFallback", service)
+        self.assertIn("KGTOfflineProviderIdentifier", service)
+        self.assertIn("apple-translation-local", service)
 
     def test_custom_game_context_is_used_only_for_ai_modes(self):
         self.assertIn("KGTGameAIContextPromptKey", self.provider)
@@ -553,6 +562,44 @@ class DedicatedGameMenuTests(unittest.TestCase):
         self.assertIn("[self refreshMenuDiagnostics]", self.runtime)
         self.assertIn("self.ocrStatusLabel.text = self.ocrStatusText", self.menu_m)
 
+
+
+class OfflineTranslationContractTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.bridge = source("src/Providers/KGTOfflineTranslationBridge.swift")
+        cls.bridge_header = source("src/Providers/KGTOfflineTranslationBridge.h")
+        cls.provider = source("src/Providers/KGTHTTPTranslationProvider.m")
+        cls.manager = source("src/UI/KGTAPIManagerViewController.m")
+        cls.makefile = source("Makefile")
+
+    def test_apple_translation_is_compiled_for_tweak_and_preferences(self):
+        self.assertIn("KyoGameTranslator_SWIFT_FILES", self.makefile)
+        self.assertIn("KyoGameTranslatorPrefs_SWIFT_FILES", self.makefile)
+        self.assertIn("Translation", self.makefile)
+        self.assertIn("NaturalLanguage", self.makefile)
+
+    def test_offline_bridge_uses_on_device_translation_framework(self):
+        self.assertIn("import Translation", self.bridge)
+        self.assertIn("TranslationSession", self.bridge)
+        self.assertIn("LanguageAvailability", self.bridge)
+        self.assertIn("preferredStrategy: .lowLatency", self.bridge)
+        self.assertIn("NLLanguageRecognizer", self.bridge)
+        self.assertIn('@_cdecl("KGTOfflineTranslate")', self.bridge)
+
+    def test_offline_translation_never_falls_through_to_api_key_or_http(self):
+        start = self.provider.index('if ([provider isEqualToString:KGTProviderOffline])')
+        end = self.provider.index("NSURL *endpoint", start)
+        offline = self.provider[start:end]
+        self.assertIn("KGTOfflineTranslate(", offline)
+        self.assertNotIn("credentialForIdentifier", offline)
+        self.assertNotIn("NSURLRequest", offline)
+
+    def test_missing_apple_language_assets_are_reported_instead_of_using_api(self):
+        self.assertIn("languageAssetsMissing", self.bridge)
+        self.assertIn("gói dịch chưa có trên máy", self.bridge)
+        self.assertIn("không tự chuyển sang API", self.manager)
+        self.assertIn("activateOfflineTranslation", self.manager)
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
