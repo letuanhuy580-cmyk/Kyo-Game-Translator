@@ -108,7 +108,7 @@ static NSString * const KGTOfflineModelIdentifier = @"apple-translation-local";
     }
     NSString *identifier = self.providerDescriptors[section][@"identifier"];
     if ([identifier isEqualToString:KGTProviderOffline]) {
-        return @"Dịch cục bộ bằng Apple Translation · iOS 18+ · cần gói ngôn ngữ đã tải trong ứng dụng Dịch.";
+        return @"Dịch cục bộ bằng Apple Translation · iOS 18+ · hệ thống có thể yêu cầu tải gói ngôn ngữ.";
     }
     if ([identifier isEqualToString:KGTProviderDeepL]) {
         return @"DeepL không cần Model ID trong bản này. API key được lưu riêng trong iOS Keychain.";
@@ -517,7 +517,7 @@ static NSString * const KGTOfflineModelIdentifier = @"apple-translation-local";
 
     [self.tableView reloadData];
     [self showMessage:@"Đã bật Dịch ngoại tuyến miễn phí"
-              message:@"Kyo dùng Apple Translation để xử lý ngay trên thiết bị, không cần API key và không gửi văn bản game tới dịch vụ API. Cần iOS 18 trở lên và gói ngôn ngữ đã được tải trong ứng dụng Dịch của Apple. Cặp ngôn ngữ không được Apple hỗ trợ sẽ báo rõ, không tự chuyển sang API."];
+              message:@"Kyo dùng Apple Translation để xử lý ngay trên thiết bị, không cần API key và không gửi văn bản game tới dịch vụ API. Cần iOS 18 trở lên và cặp ngôn ngữ được Apple hỗ trợ. Hệ thống có thể yêu cầu tải gói ngôn ngữ trước khi dịch; cặp không hỗ trợ sẽ báo rõ, không tự chuyển sang API."];
 }
 
 - (void)createProfileForAccount:(KGTProviderAccount *)account
@@ -701,7 +701,7 @@ static NSString * const KGTOfflineModelIdentifier = @"apple-translation-local";
 - (void)confirmConnectionTestForAccount:(KGTProviderAccount *)account {
     BOOL isOffline = [account.providerIdentifier isEqualToString:KGTProviderOffline];
     NSString *testMessage = isOffline
-        ? @"Kyo sẽ dịch câu thử bằng Apple Translation ngay trên thiết bị. Không gửi nội dung lên API và không cần API key. Kết quả cần gói ngôn ngữ phù hợp đã được cài."
+        ? @"Kyo sẽ dịch câu thử bằng Apple Translation ngay trên thiết bị. Không gửi nội dung lên API và không cần API key. Hệ thống có thể yêu cầu tải gói ngôn ngữ phù hợp trước khi dịch."
         : @"Kyo sẽ gửi câu thử ngắn “Hello” tới nhà cung cấp và yêu cầu dịch sang tiếng Việt. Không gửi văn bản game hoặc API key. Yêu cầu có thể dùng hạn mức hoặc phát sinh phí theo gói API.";
     UIAlertController *confirmation = [UIAlertController
         alertControllerWithTitle:@"Kiểm tra kết nối?"
