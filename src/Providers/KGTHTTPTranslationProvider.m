@@ -6,6 +6,7 @@ static NSString * const KGTProviderGemini = @"gemini";
 static NSString * const KGTProviderDeepL = @"deepl";
 static NSString * const KGTProviderCustom = @"custom";
 static NSString * const KGTProviderOffline = @"offline";
+static NSString * const KGTGameAIContextPromptKey = @"KGTGameAIContextPrompt";
 
 @interface KGTHTTPTranslationProvider ()
 @property (nonatomic, strong) KGTProviderAccount *account;
@@ -75,8 +76,16 @@ static NSString * const KGTProviderOffline = @"offline";
     NSString *source = sourceLanguage.length > 0 ? sourceLanguage : @"auto-detect";
     NSString *style = mode == KGTTranslationModeQuick ? @"Translate naturally and concisely." :
         @"Translate with careful attention to dialogue context, character voice, names, honorifics, terminology and consistent pronouns. Preserve the original meaning; do not add explanations.";
-    return [NSString stringWithFormat:@"%@ Translate from %@ to %@. Return only the translated text.\n\nTEXT:\n%@",
-            style, source, targetLanguage, text];
+    NSString *prompt = [NSString stringWithFormat:@"%@ Translate from %@ to %@. Return only the translated text.\n\nTEXT:\n%@",
+                        style, source, targetLanguage, text];
+
+    // User-provided context is intentionally excluded from Quick mode.
+    NSString *context = [[NSUserDefaults standardUserDefaults] stringForKey:KGTGameAIContextPromptKey];
+    context = [context stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+    if (mode != KGTTranslationModeQuick && context.length > 0) {
+        prompt = [prompt stringByAppendingFormat:@"\n\nADDITIONAL GAME CONTEXT (use only to resolve names, relationships, terminology and tone; do not invent facts):\n%@", context];
+    }
+    return prompt;
 }
 
 - (void)translateText:(NSString *)text sourceLanguage:(NSString *)sourceLanguage
@@ -98,6 +107,11 @@ static NSString * const KGTProviderOffline = @"offline";
     NSString *source = sourceLanguage.length > 0 ? sourceLanguage : @"auto-detect";
     NSString *prompt = [NSString stringWithFormat:@"Refine the draft translation of the game dialogue below. Translate from %@ to %@. Use the original text as the source of truth and the Quick translation only as a draft. Preserve character names, terminology, honorifics, pronouns and voice. Do not add commentary. Return only the final translation.\n\nORIGINAL TEXT:\n%@\n\nQUICK TRANSLATION DRAFT:\n%@",
                        source,targetLanguage,text,quickTranslation];
+    NSString *context = [[NSUserDefaults standardUserDefaults] stringForKey:KGTGameAIContextPromptKey];
+    context = [context stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+    if (context.length > 0) {
+        prompt = [prompt stringByAppendingFormat:@"\n\nADDITIONAL GAME CONTEXT (use only to resolve names, relationships, terminology and tone; do not invent facts):\n%@", context];
+    }
     [self performTranslationOfText:text sourceLanguage:sourceLanguage targetLanguage:targetLanguage
                               mode:KGTTranslationModeAIContext promptOverride:prompt
                   quickTranslation:quickTranslation completion:completion];
@@ -148,6 +162,9 @@ static NSString * const KGTProviderOffline = @"offline";
             @"source_language":sourceLanguage ?: [NSNull null],@"target_language":targetLanguage,
             @"mode":mode==KGTTranslationModeQuick?@"quick":(mode==KGTTranslationModeAIContext?@"ai_context":@"hybrid")} mutableCopy];
         if(quickTranslation.length>0) custom[@"quick_translation"]=quickTranslation;
+        NSString *context = [[NSUserDefaults standardUserDefaults] stringForKey:KGTGameAIContextPromptKey];
+        context = [context stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+        if (mode != KGTTranslationModeQuick && context.length > 0) custom[@"context"] = context;
         body=custom;
     } else { completion(nil,[self errorWithCode:13 description:@"Unknown translation provider."]);return; }
 
