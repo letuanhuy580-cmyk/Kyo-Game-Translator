@@ -478,5 +478,39 @@ class ContextAndModelSelectionTests(unittest.TestCase):
         self.assertIn("isCustom && model.length == 0", self.manager)
 
 
+class DedicatedGameMenuTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.menu_h = source("src/UI/KGTGameMenuViewController.h")
+        cls.menu_m = source("src/UI/KGTGameMenuViewController.m")
+        cls.runtime = source("src/Runtime/KGTLiveGameRuntime.m")
+        cls.makefile = source("Makefile")
+
+    def test_dedicated_menu_is_compiled_and_presented(self):
+        self.assertIn("src/UI/KGTGameMenuViewController.m", self.makefile)
+        self.assertIn("KGTGameMenuViewController", self.runtime)
+        self.assertIn("presentViewController:navigation", self.runtime)
+        self.assertIn("KGTGameMenuViewController", self.menu_h)
+
+    def test_ocr_state_and_text_are_visible_only_inside_menu(self):
+        self.assertIn("ocrStatusLabel", self.menu_m)
+        self.assertIn("recognizedLabel", self.menu_m)
+        self.assertIn("translatedLabel", self.menu_m)
+        self.assertIn("OCR diagnostics belong in the Menu", self.runtime)
+        self.assertNotIn("OCR ·", self.runtime)
+
+    def test_menu_contains_required_controls(self):
+        for item in ("Dịch vụ / API và Model", "Ngữ cảnh AI", "Tạm dừng quét",
+                     "Tiếp tục quét", "Quét lại ngay", "Đặt lại hai vùng", "Chế độ dịch"):
+            with self.subTest(item=item):
+                self.assertIn(item, self.menu_m)
+
+    def test_menu_actions_dismiss_before_runtime_work(self):
+        self.assertIn("dismissCurrentMenuAndPerform:", self.runtime)
+        self.assertIn("openAPIHandler", self.menu_h)
+        self.assertIn("openAIContextHandler", self.menu_h)
+        self.assertIn("toggleScanningHandler", self.menu_h)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
