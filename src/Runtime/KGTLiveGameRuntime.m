@@ -387,29 +387,10 @@ static KGTMoveHandleView *KGTCreateMoveHandleView(void) {
 
 @end
 
-// The overlay is a separate, higher-level UIWindow. Returning nil for empty
-// overlay space is what lets UIKit hit-test the game window underneath it.
-@interface KGTOverlayPassthroughWindow : UIWindow
-@end
-
-@implementation KGTOverlayPassthroughWindow
-
-- (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event {
-    UIView *hit = [super hitTest:point withEvent:event];
-    // Returning nil for the root background lets the game window underneath
-    // receive the same touch. Interactive controls and presented Kyo modals
-    // remain eligible so their buttons and text fields keep working.
-    if (!hit || hit == self.rootViewController.view) return nil;
-    return hit;
-}
-
-@end
-
 #pragma mark - Live game runtime
 
 @interface KGTLiveGameRuntime : NSObject <UIGestureRecognizerDelegate>
 @property (nonatomic, weak) UIWindow *hostWindow;
-@property (nonatomic, strong) UIWindow *overlayWindow;
 @property (nonatomic, strong) KGTLiveOverlayRootView *rootView;
 @property (nonatomic, strong) UIViewController *rootController;
 @property (nonatomic, strong) KGTLiveRegionFrameView *scanFrame;
@@ -473,50 +454,52 @@ static KGTMoveHandleView *KGTCreateMoveHandleView(void) {
 
 - (BOOL)attachToHostWindow:(UIWindow *)hostWindow {
     if (!NSThread.isMainThread || !hostWindow || !hostWindow.rootViewController) return NO;
-    if (self.overlayWindow) return YES;
+    if (self.rootView.superview && self.hostWindow == hostWindow) return YES;
+    if (self.rootView.superview) [self detach];
 
-    UIWindow *overlay = nil;
-    if (@available(iOS 13.0, *)) {
-        if (hostWindow.windowScene) {
-            overlay = [[KGTOverlayPassthroughWindow alloc] initWithWindowScene:hostWindow.windowScene];
-        }
+    // Place Kyo inside the game's own controller hierarchy. Empty overlay areas
+    // return nil from hitTest, allowing UIKit to continue to the game's sibling
+    // controls in the same UIWindow instead of relying on cross-window routing.
+    UIViewController *parentController = hostWindow.rootViewController;
+    while (parentController.presentedViewController) {
+        parentController = parentController.presentedViewController;
     }
-    if (!overlay) overlay = [[KGTOverlayPassthroughWindow alloc] initWithFrame:hostWindow.bounds];
+    UIView *parentView = parentController.view;
+    if (!parentView) return NO;
 
     self.hostWindow = hostWindow;
-    self.overlayWindow = overlay;
-    self.rootView = [[KGTLiveOverlayRootView alloc] initWithFrame:hostWindow.bounds];
+    KGTOverlayRootViewController *rootController = [[KGTOverlayRootViewController alloc] init];
+    rootController.hostWindow = hostWindow;
+    self.rootController = rootController;
+
+    self.rootView = [[KGTLiveOverlayRootView alloc] initWithFrame:parentView.bounds];
     self.rootView.backgroundColor = UIColor.clearColor;
     self.rootView.opaque = NO;
     self.rootView.userInteractionEnabled = YES;
-
-    KGTOverlayRootViewController *rootController = [[KGTOverlayRootViewController alloc] init];
-    rootController.hostWindow = hostWindow;
+    self.rootView.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     rootController.view = self.rootView;
-    self.rootController = rootController;
+
     __weak typeof(self) weakRuntime = self;
     rootController.layoutHandler = ^(__unused CGSize size) {
         KGTLiveGameRuntime *runtime = weakRuntime;
-        if (!runtime || !runtime.hostWindow || !runtime.overlayWindow) return;
-        CGRect hostBounds = runtime.hostWindow.bounds;
-        if (!CGRectEqualToRect(runtime.overlayWindow.frame, hostBounds)) {
-            runtime.overlayWindow.frame = hostBounds;
+        if (!runtime || !runtime.hostWindow || !runtime.rootView) return;
+        UIViewController *parent = runtime.rootController.parentViewController;
+        UIView *container = parent.viewIfLoaded;
+        if (!container) return;
+        if (!CGRectEqualToRect(runtime.rootView.frame, container.bounds)) {
+            runtime.rootView.frame = container.bounds;
         }
         [runtime updateFrameLayout];
     };
-    self.rootView.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
-    overlay.frame = hostWindow.bounds;
-    overlay.rootViewController = rootController;
-    overlay.windowLevel = hostWindow.windowLevel + 2.0;
-    overlay.backgroundColor = UIColor.clearColor;
-    overlay.opaque = NO;
-    overlay.userInteractionEnabled = YES;
-    overlay.hidden = NO;
+
+    [parentController addChildViewController:rootController];
+    [parentView addSubview:rootController.view];
+    [rootController didMoveToParentViewController:parentController];
 
     [self buildOverlay];
     [self updateFrameLayout];
     [self setLocked:NO];
-    [self recordDiagnostic:@"overlay.attach.success interaction=passthrough"];
+    [self recordDiagnostic:@"overlay.attach.success interaction=same-window-passthrough"];
     [self startCaptureTimer];
     return YES;
 }
@@ -927,8 +910,13 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
 
     CGFloat scale = host.screen.scale > 0 ? host.screen.scale : UIScreen.mainScreen.scale;
     UIGraphicsBeginImageContextWithOptions(host.bounds.size, NO, scale);
+    // The overlay now lives in the game hierarchy, so hide it briefly during
+    // capture to prevent OCR from reading its own panel and toolbar text.
+    BOOL wasOverlayHidden = self.rootView.hidden;
+    self.rootView.hidden = YES;
     BOOL rendered = [host drawViewHierarchyInRect:host.bounds afterScreenUpdates:NO];
     UIImage *image = rendered ? UIGraphicsGetImageFromCurrentImageContext() : nil;
+    self.rootView.hidden = wasOverlayHidden;
     UIGraphicsEndImageContext();
     return image;
 }
@@ -1097,14 +1085,18 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
 - (void)detach {
     [self.captureTimer invalidate];
     self.captureTimer = nil;
-    self.overlayWindow.hidden = YES;
-    self.overlayWindow.rootViewController = nil;
-    self.overlayWindow = nil;
+    UIViewController *childController = self.rootController;
+    if (childController.parentViewController) {
+        [childController willMoveToParentViewController:nil];
+        [childController.view removeFromSuperview];
+        [childController removeFromParentViewController];
+    }
+    self.rootView.interactiveToolbar = nil;
+    self.rootView.interactiveModalView = nil;
     self.rootView = nil;
     self.scanFrame = nil;
     self.translationFrame = nil;
     self.toolbar = nil;
-    self.rootView.interactiveToolbar = nil;
     self.rootController = nil;
     self.menuButton = nil;
     self.hostWindow = nil;
@@ -1157,14 +1149,14 @@ static void KGTAttemptToAttach(void) {
     UIApplication *application = UIApplication.sharedApplication;
     if (application.applicationState != UIApplicationStateActive) return;
     KGTLiveGameRuntime *runtime = [KGTLiveGameRuntime shared];
-    if (runtime.overlayWindow) return;
-
     UIWindow *hostWindow = KGTFindForegroundGameWindow();
     if (!hostWindow) {
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.0 * NSEC_PER_SEC)),
                        dispatch_get_main_queue(), ^{ KGTAttemptToAttach(); });
         return;
     }
+    if (runtime.rootView.superview && runtime.hostWindow == hostWindow) return;
+    if (runtime.rootView.superview) [runtime detach];
     [runtime attachToHostWindow:hostWindow];
 }
 
