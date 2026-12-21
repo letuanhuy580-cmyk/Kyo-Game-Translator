@@ -54,11 +54,30 @@ static NSString * const KGTProviderOffline = @"offline";
     [header addSubview:guide];
     self.tableView.tableHeaderView = header;
 
+    self.navigationItem.leftBarButtonItem = [[UIBarButtonItem alloc]
+        initWithTitle:@"Đóng"
+        style:UIBarButtonItemStylePlain
+        target:self
+        action:@selector(closeManager)];
     self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc]
         initWithTitle:@"Thêm API"
         style:UIBarButtonItemStylePlain
         target:self
         action:@selector(addProviderAccount)];
+}
+
+
+- (void)closeManager {
+    UINavigationController *navigation = self.navigationController;
+    if (navigation.viewControllers.count > 1) {
+        [navigation popViewControllerAnimated:YES];
+        return;
+    }
+    if (navigation.presentingViewController || self.presentingViewController) {
+        [navigation dismissViewControllerAnimated:YES completion:nil];
+        return;
+    }
+    [navigation popViewControllerAnimated:YES];
 }
 
 - (void)viewWillAppear:(BOOL)animated {
@@ -388,6 +407,7 @@ static NSString * const KGTProviderOffline = @"offline";
         }
 
         if (existingAccount) {
+            BOOL hasEnabledQuickProfile = NO;
             for (KGTConnectionProfile *profile in [self.profileStore allProfiles]) {
                 if ([profile.credentialIdentifier isEqualToString:credentialIdentifier]) {
                     KGTConnectionProfile *updatedProfile = [[KGTConnectionProfile alloc]
@@ -398,7 +418,16 @@ static NSString * const KGTProviderOffline = @"offline";
                         role:profile.role
                         enabled:profile.isEnabled];
                     [self.profileStore saveProfile:updatedProfile error:nil];
+                    if (profile.role == KGTConnectionProfileRoleQuick && profile.isEnabled) {
+                        hasEnabledQuickProfile = YES;
+                    }
                 }
+            }
+
+            // Older saved accounts may have no Quick profile at all. Recreate
+            // one when editing an account so it can be used by Dịch nhanh.
+            if (!hasEnabledQuickProfile) {
+                [self createProfileForAccount:account role:KGTConnectionProfileRoleQuick suffix:@"quick"];
             }
         } else {
             [self createProfileForAccount:account role:KGTConnectionProfileRoleQuick suffix:@"quick"];
