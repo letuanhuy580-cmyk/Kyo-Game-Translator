@@ -2,6 +2,9 @@ name: Injected Dylib Build
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - dev/nonjb-injected-dylib
 
 permissions:
   contents: read
