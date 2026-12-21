@@ -76,6 +76,40 @@ static NSString * const KGTOfflineModelIdentifier = @"apple-translation-local";
         }
     }
 
+    // If the user already saved an API account but never got a Quick
+    // profile, restore that intended connection before choosing the free local
+    // provider. The credential is checked in Keychain and is never logged.
+    for (KGTProviderAccount *candidate in [self.accountStore allAccounts]) {
+        if (!candidate.isEnabled ||
+            [candidate.providerIdentifier isEqualToString:KGTOfflineProviderIdentifier]) {
+            continue;
+        }
+        NSString *savedCredential =
+            [self.credentialVault credentialForIdentifier:candidate.credentialIdentifier error:nil];
+        if (savedCredential.length == 0) continue;
+
+        NSString *profileIdentifier = [NSString stringWithFormat:@"quick-restored-%@", NSUUID.UUID.UUIDString];
+        KGTConnectionProfile *restoredProfile = [[KGTConnectionProfile alloc]
+            initWithProfileIdentifier:profileIdentifier
+            providerIdentifier:candidate.providerIdentifier
+            credentialIdentifier:candidate.credentialIdentifier
+            modelIdentifier:candidate.modelIdentifier
+            role:KGTConnectionProfileRoleQuick
+            enabled:YES];
+        NSError *restoreError = nil;
+        if ([self.profileStore saveProfile:restoredProfile error:&restoreError] &&
+            [self.profileStore setActiveProfileIdentifier:profileIdentifier
+                                                   forRole:KGTConnectionProfileRoleQuick
+                                                     error:&restoreError]) {
+            return [self.profileStore activeProfileForRole:KGTConnectionProfileRoleQuick] ?: restoredProfile;
+        }
+        if (error && !*error) {
+            *error = [self serviceError:9 message:restoreError.localizedDescription ?:
+                @"Không thể khôi phục cấu hình Dịch nhanh cho kết nối đã lưu."];
+        }
+        return nil;
+    }
+
     KGTProviderAccount *offlineAccount = nil;
     for (KGTProviderAccount *candidate in [self.accountStore accountsForProvider:KGTOfflineProviderIdentifier]) {
         if (candidate.isEnabled) {
