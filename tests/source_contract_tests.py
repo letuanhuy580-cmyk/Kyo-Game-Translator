@@ -378,6 +378,8 @@ class LiveGameRuntimeTests(unittest.TestCase):
         self.assertIn("topLeftHandle", self.runtime)
         self.assertIn("bottomRightHandle", self.runtime)
         self.assertIn("handleCornerResize:", self.runtime)
+        self.assertIn("CGRectMake(1, 1, 30, 30)", self.runtime)
+        self.assertIn("bottomRightHandle.frame = CGRectMake(MAX(0, self.bounds.size.width - 31)", self.runtime)
 
     def test_capture_uses_original_host_window_and_crops_scan_region(self):
         self.assertIn("[host drawViewHierarchyInRect:host.bounds afterScreenUpdates:NO]", self.runtime)
@@ -510,6 +512,12 @@ class DedicatedGameMenuTests(unittest.TestCase):
         self.assertIn("openAPIHandler", self.menu_h)
         self.assertIn("openAIContextHandler", self.menu_h)
         self.assertIn("toggleScanningHandler", self.menu_h)
+
+    def test_menu_receives_live_ocr_and_translation_updates(self):
+        self.assertIn("updateLiveStateWithScanState:", self.menu_h)
+        self.assertIn("self.menuController = menu", self.runtime)
+        self.assertIn("[self refreshMenuDiagnostics]", self.runtime)
+        self.assertIn("self.ocrStatusLabel.text = self.ocrStatusText", self.menu_m)
 
 
 if __name__ == "__main__":
