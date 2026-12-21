@@ -66,7 +66,7 @@
         [self.contextTextView.leadingAnchor constraintEqualToAnchor:safe.leadingAnchor constant:14.0],
         [self.contextTextView.trailingAnchor constraintEqualToAnchor:safe.trailingAnchor constant:-14.0],
         [self.contextTextView.heightAnchor constraintGreaterThanOrEqualToConstant:220.0],
-        [self.contextTextView.bottomAnchor constraintLessThanOrEqualToAnchor:safe.bottomAnchor constant:-14.0],
+        [self.contextTextView.bottomAnchor constraintEqualToAnchor:safe.bottomAnchor constant:-14.0],
         [self.placeholderLabel.topAnchor constraintEqualToAnchor:self.contextTextView.topAnchor constant:14.0],
         [self.placeholderLabel.leadingAnchor constraintEqualToAnchor:self.contextTextView.leadingAnchor constant:16.0],
         [self.placeholderLabel.trailingAnchor constraintEqualToAnchor:self.contextTextView.trailingAnchor constant:-16.0]
