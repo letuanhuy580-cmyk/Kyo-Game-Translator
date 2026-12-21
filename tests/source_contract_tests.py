@@ -447,8 +447,9 @@ class LiveGameRuntimeTests(unittest.TestCase):
         self.assertIn("KGTMoveHandleView", self.runtime)
 
     def test_touch_passthrough_decisions_are_logged_without_game_text(self):
-        self.assertIn("overlay.touch.pass-through", self.runtime)
-        self.assertIn("overlay.touch.intercept-control", self.runtime)
+        self.assertIn('@"overlay.touch.%@"', self.runtime)
+        self.assertIn('[self recordTouchDecision:@"pass-through"', self.runtime)
+        self.assertIn('[self recordTouchDecision:@"intercept-control"', self.runtime)
         self.assertIn("touchDiagnosticHandler", self.runtime)
         self.assertIn("touchDiagnosticCount >= 40", self.runtime)
         self.assertIn("view class and coordinates", self.runtime)
