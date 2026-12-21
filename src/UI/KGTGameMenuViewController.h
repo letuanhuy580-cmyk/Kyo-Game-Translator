@@ -18,6 +18,14 @@ NS_ASSUME_NONNULL_BEGIN
 @property (nonatomic, copy, nullable) dispatch_block_t resetFramesHandler;
 @property (nonatomic, copy, nullable) dispatch_block_t chooseModeHandler;
 
+- (void)updateLiveStateWithScanState:(NSString *)scanState
+                              ocrStatus:(NSString *)ocrStatus
+                         recognizedText:(NSString *)recognizedText
+                          translatedText:(NSString *)translatedText
+                    translationErrorText:(NSString *)translationErrorText
+                        translationMode:(NSString *)translationMode
+                            isScanning:(BOOL)isScanning;
+
 - (instancetype)initWithScanState:(NSString *)scanState
                        ocrStatus:(NSString *)ocrStatus
                   recognizedText:(NSString *)recognizedText
