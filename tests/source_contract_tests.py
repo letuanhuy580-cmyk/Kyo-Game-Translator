@@ -446,6 +446,13 @@ class LiveGameRuntimeTests(unittest.TestCase):
         self.assertIn("interactiveModalView", self.runtime)
         self.assertIn("KGTMoveHandleView", self.runtime)
 
+    def test_touch_passthrough_decisions_are_logged_without_game_text(self):
+        self.assertIn("overlay.touch.pass-through", self.runtime)
+        self.assertIn("overlay.touch.intercept-control", self.runtime)
+        self.assertIn("touchDiagnosticHandler", self.runtime)
+        self.assertIn("touchDiagnosticCount >= 40", self.runtime)
+        self.assertIn("view class and coordinates", self.runtime)
+
     def test_modal_api_manager_accepts_table_rows_and_non_control_touches(self):
         self.assertIn('isInsideInteractiveModal:', self.runtime)
         self.assertIn('view == modalRoot || [view isDescendantOfView:modalRoot]', self.runtime)
