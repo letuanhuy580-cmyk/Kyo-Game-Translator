@@ -9,6 +9,7 @@
 @property (nonatomic, strong) UILabel *errorLabel;
 @property (nonatomic, strong) UILabel *modeLabel;
 @property (nonatomic, strong) UIButton *scanToggleButton;
+@property (nonatomic, strong) UILabel *scanToggleTitleLabel;
 @end
 
 @implementation KGTGameMenuViewController
@@ -170,8 +171,7 @@
     self.errorLabel.text = self.translationErrorText;
     self.errorLabel.hidden = self.translationErrorText.length == 0;
     self.modeLabel.text = [NSString stringWithFormat:@"Chế độ dịch: %@", self.translationModeText];
-    [self.scanToggleButton setTitle:[NSString stringWithFormat:@"%@\nBật hoặc tạm dừng OCR trong vùng đã chọn",
-        self.isScanning ? @"Tạm dừng quét" : @"Tiếp tục quét"] forState:UIControlStateNormal];
+    self.scanToggleTitleLabel.text = self.isScanning ? @"Tạm dừng quét" : @"Tiếp tục quét";
 }
 
 - (UILabel *)labelWithText:(NSString *)text size:(CGFloat)size weight:(UIFontWeight)weight color:(UIColor *)color {
@@ -204,6 +204,7 @@
     button.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.09].CGColor;
 
     UILabel *titleLabel = [self labelWithText:title size:14 weight:UIFontWeightSemibold color:UIColor.whiteColor];
+    if (selector == @selector(toggleScanning)) self.scanToggleTitleLabel = titleLabel;
     UILabel *subtitleLabel = [self labelWithText:subtitle size:11.5 weight:UIFontWeightRegular color:[UIColor colorWithWhite:1 alpha:0.55]];
     subtitleLabel.numberOfLines = 2;
     UIStackView *labels = [[UIStackView alloc] initWithArrangedSubviews:@[titleLabel, subtitleLabel]];
