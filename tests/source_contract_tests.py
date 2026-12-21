@@ -505,6 +505,8 @@ class ContextAndModelSelectionTests(unittest.TestCase):
         service = source("src/Core/KGTTranslationService.m")
         self.assertIn("ensureActiveQuickProfileWithOfflineFallback", service)
         self.assertIn("KGTOfflineProviderIdentifier", service)
+        self.assertIn("credentialForIdentifier:candidate.credentialIdentifier", service)
+        self.assertIn("[self.accountStore allAccounts]", service)
         self.assertIn("apple-translation-local", service)
 
     def test_custom_game_context_is_used_only_for_ai_modes(self):
