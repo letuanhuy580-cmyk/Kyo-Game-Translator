@@ -395,11 +395,11 @@ static KGTMoveHandleView *KGTCreateMoveHandleView(void) {
 @implementation KGTOverlayPassthroughWindow
 
 - (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event {
-    UIView *root = self.rootViewController.view;
     UIView *hit = [super hitTest:point withEvent:event];
-    // Do not let this full-screen window claim blank background or any view
-    // outside its own explicit Kyo controls / presented modal hierarchy.
-    if (!hit || hit == root || (root && ![hit isDescendantOfView:root])) return nil;
+    // Returning nil for the root background lets the game window underneath
+    // receive the same touch. Interactive controls and presented Kyo modals
+    // remain eligible so their buttons and text fields keep working.
+    if (!hit || hit == self.rootViewController.view) return nil;
     return hit;
 }
 
