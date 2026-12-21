@@ -17,21 +17,21 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - name: Download successful jailbreak build #179
+      - name: Download successful jailbreak bug-fix build #180
         uses: actions/download-artifact@v4
         with:
           name: kyo-game-translator-deb
           repository: ${{ github.repository }}
-          run-id: 50797694890
+          run-id: 50814083261
           github-token: ${{ secrets.GITHUB_TOKEN }}
           path: incoming/jailbreak
 
-      - name: Download successful non-jailbreak injected build #40
+      - name: Download successful non-jailbreak injected bug-fix build #41
         uses: actions/download-artifact@v4
         with:
           name: kyo-game-translator-injected-dylib
           repository: ${{ github.repository }}
-          run-id: 50801580908
+          run-id: 50814091398
           github-token: ${{ secrets.GITHUB_TOKEN }}
           path: incoming/nonjb
 
@@ -63,9 +63,9 @@ jobs:
           - KyoGameTranslator-nonjb-injected.dylib
 
           Sources:
-          - Jailbreak rootful/rootless: Theos Build #179
+          - Jailbreak rootful/rootless: Theos Build #180
             https://github.com/letuanhuy580-cmyk/Kyo-Game-Translator/actions/runs/50797694890
-          - Non-JB app-injected dylib: Injected Dylib Build #40
+          - Non-JB app-injected dylib: Injected Dylib Build #41
             https://github.com/letuanhuy580-cmyk/Kyo-Game-Translator/actions/runs/50801580908
 
           Target game bundle ID: com.nexon.bluearchive
@@ -85,19 +85,19 @@ jobs:
       - name: Publish GitHub pre-release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: dev-2026-12-21
-          name: Kyo Game Translator — Development Build 2026-12-21
+          tag_name: dev-2026-12-21-fix1
+          name: Kyo Game Translator — Bug-fix Development Build 2026-12-21
           prerelease: true
           draft: false
           make_latest: false
           fail_on_unmatched_files: true
           files: release-assets/*
           body: |
-            Development pre-release built on 2026-12-21.
+            Bug-fix development pre-release built on 2026-12-21.
 
             Includes rootful and rootless jailbreak packages and libraries, plus the non-jailbreak app-injected library.
 
-            CI passed for Theos Build #179 and Injected Dylib Build #40. These results prove compilation and packaging only, not real-device/game compatibility.
+            CI passed for Theos Build #180 and Injected Dylib Build #41. These results prove compilation and packaging only, not real-device/game compatibility.
 
             Target adapter: Blue Archive (com.nexon.bluearchive).
 
