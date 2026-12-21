@@ -264,10 +264,10 @@ static NSString * const KGTProviderOffline = @"offline";
 
     NSString *formTitle = existingAccount ? @"Sửa kết nối" : [NSString stringWithFormat:@"Thêm %@", providerTitle];
     NSString *formMessage = isDeepL
-        ? @"Nhập API key DeepL. Kyo sẽ tự dùng cấu hình mặc định, không cần Model ID."
+        ? @"Nhập API key DeepL. Kyo tự dùng cấu hình mặc định, không cần Model ID."
         : (isCustom
             ? @"Nhập tên, Model ID, URL HTTPS và API key của dịch vụ tương thích."
-            : @"Nhập API key và Model ID chính xác do nhà cung cấp hiển thị. Không nhập mật khẩu tài khoản vào đây.");
+            : @"Nhập API key và tên kết nối. Kyo tự gán Model mặc định; anh có thể chọn model trong phần tuỳ chọn kết nối sau khi lưu.");
 
     UIAlertController *form = [UIAlertController alertControllerWithTitle:formTitle
                                                                    message:formMessage
@@ -285,10 +285,12 @@ static NSString * const KGTProviderOffline = @"offline";
         field.clearButtonMode = UITextFieldViewModeWhileEditing;
     }];
 
-    if (!isDeepL) {
+    // Built-in providers use a selectable model catalogue instead of asking
+    // people to type a model identifier by hand. Custom endpoints keep manual IDs.
+    if (isCustom) {
         modelIndex = form.textFields.count;
         [form addTextFieldWithConfigurationHandler:^(UITextField *field) {
-            field.placeholder = @"Model ID (xem tại nhà cung cấp)";
+            field.placeholder = @"Model ID của API tuỳ chỉnh";
             field.text = existingAccount.modelIdentifier;
             field.autocapitalizationType = UITextAutocapitalizationTypeNone;
             field.autocorrectionType = UITextAutocorrectionTypeNo;
@@ -332,14 +334,19 @@ static NSString * const KGTProviderOffline = @"offline";
         }
 
         NSString *model = isDeepL ? @"default" :
-            [form.textFields[modelIndex].text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+            (isCustom
+                ? [form.textFields[modelIndex].text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet]
+                : (existingAccount.modelIdentifier.length > 0
+                    ? existingAccount.modelIdentifier
+                    : [self defaultModelIdentifierForProvider:providerIdentifier]));
         NSString *endpoint = isCustom ?
             [form.textFields[endpointIndex].text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet] : @"";
         NSString *key = [form.textFields[keyIndex].text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
 
-        if ((!isDeepL && model.length == 0) || (!existingAccount && key.length == 0)) {
+        if ((isCustom && model.length == 0) || (!existingAccount && key.length == 0)) {
             [self showMessage:@"Thiếu thông tin"
-                      message:isDeepL ? @"Anh cần nhập API key DeepL." : @"Anh cần nhập Model ID và API key."];
+                      message:isDeepL ? @"Anh cần nhập API key DeepL." :
+                          (isCustom ? @"Anh cần nhập Model ID và API key." : @"Anh cần nhập API key.")];
             return;
         }
         if (isCustom && endpoint.length == 0) {
@@ -431,6 +438,117 @@ static NSString * const KGTProviderOffline = @"offline";
     [self.tableView reloadData];
 }
 
+- (NSString *)defaultModelIdentifierForProvider:(NSString *)providerIdentifier {
+    if ([providerIdentifier isEqualToString:KGTProviderOpenAI]) return @"gpt-6-luna";
+    if ([providerIdentifier isEqualToString:KGTProviderGemini]) return @"gemini-3.8-flash";
+    if ([providerIdentifier isEqualToString:KGTProviderDeepL]) return @"default";
+    return @"";
+}
+
+- (NSArray<NSDictionary<NSString *, NSString *> *> *)modelOptionsForProvider:(NSString *)providerIdentifier {
+    if ([providerIdentifier isEqualToString:KGTProviderOpenAI]) {
+        return @[
+            @{@"identifier": @"gpt-6-luna", @"title": @"GPT-6 Luna · tiết kiệm"},
+            @{@"identifier": @"gpt-6.1-terra", @"title": @"GPT-6.1 Terra · cân bằng"},
+            @{@"identifier": @"gpt-6.2-sol", @"title": @"GPT-6.2 Sol · mạnh"},
+            @{@"identifier": @"gpt-6.3-astra", @"title": @"GPT-6.3 Astra · cao cấp"}
+        ];
+    }
+    if ([providerIdentifier isEqualToString:KGTProviderGemini]) {
+        return @[
+            @{@"identifier": @"gemini-3.5-flash-lite", @"title": @"Gemini 3.5 Flash-Lite · tiết kiệm"},
+            @{@"identifier": @"gemini-3.8-flash", @"title": @"Gemini 3.8 Flash · khuyên dùng"},
+            @{@"identifier": @"gemini-3.1-pro-preview", @"title": @"Gemini 3.1 Pro Preview · nâng cao"}
+        ];
+    }
+    return @[];
+}
+
+- (void)updateAccount:(KGTProviderAccount *)account modelIdentifier:(NSString *)modelIdentifier {
+    NSString *normalized = [modelIdentifier stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+    if (normalized.length == 0) {
+        [self showMessage:@"Model không hợp lệ" message:@"Model ID không được để trống."];
+        return;
+    }
+
+    KGTProviderAccount *updatedAccount = [[KGTProviderAccount alloc]
+        initWithAccountIdentifier:account.accountIdentifier
+        providerIdentifier:account.providerIdentifier
+        displayName:account.displayName
+        credentialIdentifier:account.credentialIdentifier
+        modelIdentifier:normalized
+        endpointURLString:account.endpointURLString
+        enabled:account.isEnabled];
+    NSError *error = nil;
+    if (!updatedAccount || ![self.accountStore saveAccount:updatedAccount error:&error]) {
+        [self showMessage:@"Không đổi được Model" message:error.localizedDescription ?: @"Không thể lưu Model ID mới."];
+        return;
+    }
+
+    for (KGTConnectionProfile *profile in [self.profileStore allProfiles]) {
+        if (![profile.credentialIdentifier isEqualToString:account.credentialIdentifier]) continue;
+        KGTConnectionProfile *updatedProfile = [[KGTConnectionProfile alloc]
+            initWithProfileIdentifier:profile.profileIdentifier
+            providerIdentifier:profile.providerIdentifier
+            credentialIdentifier:profile.credentialIdentifier
+            modelIdentifier:normalized
+            role:profile.role
+            enabled:profile.isEnabled];
+        [self.profileStore saveProfile:updatedProfile error:nil];
+    }
+
+    [self.tableView reloadData];
+    [self showMessage:@"Đã đổi Model" message:[NSString stringWithFormat:@"Kyo sẽ dùng %@ cho kết nối %@.", normalized, account.displayName]];
+}
+
+- (void)showModelPickerForAccount:(KGTProviderAccount *)account {
+    NSArray<NSDictionary<NSString *, NSString *> *> *options =
+        [self modelOptionsForProvider:account.providerIdentifier];
+    UIAlertController *picker = [UIAlertController
+        alertControllerWithTitle:@"Chọn Model"
+        message:@"Chọn một model gợi ý hoặc nhập Model ID khác. Danh sách là lựa chọn nhanh; quyền truy cập vẫn phụ thuộc tài khoản API."
+        preferredStyle:UIAlertControllerStyleActionSheet];
+
+    for (NSDictionary<NSString *, NSString *> *option in options) {
+        NSString *identifier = option[@"identifier"];
+        NSString *title = option[@"title"];
+        NSString *actionTitle = [identifier isEqualToString:account.modelIdentifier]
+            ? [NSString stringWithFormat:@"✓ %@", title] : title;
+        [picker addAction:[UIAlertAction actionWithTitle:actionTitle
+                                                   style:UIAlertActionStyleDefault
+                                                 handler:^(__unused UIAlertAction *action) {
+            [self updateAccount:account modelIdentifier:identifier];
+        }]];
+    }
+
+    [picker addAction:[UIAlertAction actionWithTitle:@"Nhập Model ID khác"
+                                               style:UIAlertActionStyleDefault
+                                             handler:^(__unused UIAlertAction *action) {
+        UIAlertController *custom = [UIAlertController
+            alertControllerWithTitle:@"Model ID tuỳ chỉnh"
+            message:@"Dán Model ID chính xác từ trang quản lý API của nhà cung cấp."
+            preferredStyle:UIAlertControllerStyleAlert];
+        [custom addTextFieldWithConfigurationHandler:^(UITextField *field) {
+            field.text = account.modelIdentifier;
+            field.placeholder = @"Model ID";
+            field.autocapitalizationType = UITextAutocapitalizationTypeNone;
+            field.autocorrectionType = UITextAutocorrectionTypeNo;
+            field.clearButtonMode = UITextFieldViewModeWhileEditing;
+        }];
+        [custom addAction:[UIAlertAction actionWithTitle:@"Lưu"
+                                                   style:UIAlertActionStyleDefault
+                                                 handler:^(__unused UIAlertAction *saveAction) {
+            [self updateAccount:account modelIdentifier:custom.textFields.firstObject.text ?: @""];
+        }]];
+        [custom addAction:[UIAlertAction actionWithTitle:@"Huỷ" style:UIAlertActionStyleCancel handler:nil]];
+        [self presentViewController:custom animated:YES completion:nil];
+    }]];
+    [picker addAction:[UIAlertAction actionWithTitle:@"Đóng" style:UIAlertActionStyleCancel handler:nil]];
+    picker.popoverPresentationController.sourceView = self.view;
+    picker.popoverPresentationController.sourceRect = CGRectMake(CGRectGetMidX(self.view.bounds), CGRectGetMidY(self.view.bounds), 1.0, 1.0);
+    [self presentViewController:picker animated:YES completion:nil];
+}
+
 - (void)showActionsForAccount:(KGTProviderAccount *)account {
     UIAlertController *actions = [UIAlertController alertControllerWithTitle:account.displayName
                                                                       message:[NSString stringWithFormat:@"%@ · %@\nAPI key: đã lưu an toàn (được ẩn)", account.providerIdentifier, account.modelIdentifier]
@@ -440,6 +558,14 @@ static NSString * const KGTProviderOffline = @"offline";
                                               handler:^(__unused UIAlertAction *action) {
         [self confirmConnectionTestForAccount:account];
     }]];
+    if ([account.providerIdentifier isEqualToString:KGTProviderOpenAI] ||
+        [account.providerIdentifier isEqualToString:KGTProviderGemini]) {
+        [actions addAction:[UIAlertAction actionWithTitle:@"Chọn Model"
+                                                    style:UIAlertActionStyleDefault
+                                                  handler:^(__unused UIAlertAction *action) {
+            [self showModelPickerForAccount:account];
+        }]];
+    }
     [actions addAction:[UIAlertAction actionWithTitle:@"Sửa kết nối"
                                                 style:UIAlertActionStyleDefault
                                               handler:^(__unused UIAlertAction *action) {
