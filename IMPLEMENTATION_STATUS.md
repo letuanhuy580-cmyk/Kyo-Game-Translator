@@ -18,10 +18,12 @@ Product target: V1.0 · Blue Archive first · jailbreak rootful/rootless and app
 
 ## Latest CI evidence
 
-- Rootful/rootless successful run #178: commit `de5abcb689dc6ac5659e42a9b0cf1f8055b4be8b`.
+- Latest rootful/rootless successful run #179: commit `518d4755b35a0d221471d52f9ad5c3a4d0600a76` (2026-12-21).
 - Source contract tests and native unit tests passed.
-- Rootful and rootless package steps passed and uploaded the package plus extracted dylibs.
-- This successful run predates the follow-up Blue Archive filter correction on 2026-12-21. A new package build is required for the corrected filter to be present in the installable .deb.
+- Rootful and rootless package steps passed; the artifact includes both .deb packages and extracted dylibs.
+- The packaged tweak filter now targets `com.nexon.bluearchive`.
+- Latest non-jailbreak app-injected dylib run #40: commit `80c93367ee5440520fadd67a5cd94a6c26a21222` on `dev/nonjb-injected-dylib`; source validation and build passed. The artifact contains a raw universal arm64/arm64e dylib plus its injection notes.
+- Both workflow files are back to manual-only (`workflow_dispatch`) after these runs; no automatic push trigger was left enabled.
 
 ## Not yet proven on a real device/game
 
@@ -37,10 +39,9 @@ The non-JB artifact is a raw Mach-O dylib. It must be embedded into an app-speci
 
 ## Release gates
 
-1. Rebuild the jailbreak .deb after the Blue Archive filter correction.
-2. Test the package install and preference pane on the target jailbreak device.
-3. Confirm whether the actual Blue Archive render surface is visible to the current screenshot/OCR path.
-4. Test touch passthrough, orientation, frame resizing, lock, Menu diagnostics and live API translation in-game.
-5. Keep dialogue replacement disabled until explicit version compatibility testing is completed.
+1. Test the rootful or rootless package install and preference pane on the target jailbreak device.
+2. Confirm whether the actual Blue Archive render surface is visible to the current screenshot/OCR path.
+3. Test touch passthrough, orientation, frame resizing, lock, Menu diagnostics and live API translation in-game.
+4. Keep dialogue replacement disabled until explicit version compatibility testing is completed.
 
 A successful CI build proves compilation and packaging only. It does not prove game compatibility or on-device runtime correctness.
