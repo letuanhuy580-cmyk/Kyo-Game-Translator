@@ -12,28 +12,27 @@ Product target: V1.0 · Blue Archive first · jailbreak rootful/rootless and app
 - Model picker for supported provider presets, plus custom Model ID entry.
 - AI game-context editor. The context is only added to AI Context / Hybrid requests.
 - Vision OCR adapter, normalized text bounds and confidence reporting.
-- Live overlay runtime with separate scan and translation regions, two corner resize handles per region, lock/unlock, adjustable glass opacity, OCR diagnostics in the Menu, scanning pause/resume, rescan and frame reset.
+- Live overlay runtime with separate scan and translation regions, two corner resize handles plus a dedicated hold-to-move grip per region, lock/unlock, adjustable glass opacity, OCR diagnostics and privacy-safe copy-log action in the Menu, scanning pause/resume, rescan and frame reset.
 - Overlay orientation follows the host view controller; transparent overlay areas are intended to pass touches through to the game.
 - Jailbreak filter now targets the supplied Blue Archive bundle identifier: `com.nexon.bluearchive`.
 
 ## Latest CI evidence
 
-- Latest rootful/rootless successful run #179: commit `518d4755b35a0d221471d52f9ad5c3a4d0600a76` (2026-12-21).
-- Source contract tests and native unit tests passed.
-- Rootful and rootless package steps passed; the artifact includes both .deb packages and extracted dylibs.
-- The packaged tweak filter now targets `com.nexon.bluearchive`.
-- Latest non-jailbreak app-injected dylib run #40: commit `80c93367ee5440520fadd67a5cd94a6c26a21222` on `dev/nonjb-injected-dylib`; source validation and build passed. The artifact contains a raw universal arm64/arm64e dylib plus its injection notes.
-- Both workflow files are back to manual-only (`workflow_dispatch`) after these runs; no automatic push trigger was left enabled.
+- Latest rootful/rootless successful run #180: commit `04c997f7ee59725ecf62de95909ff0b4ef324966` (2026-12-21).
+- Source contract tests and native unit tests passed; rootful and rootless package steps passed; artifact #17443174520 contains both .deb packages and extracted dylibs.
+- Latest non-jailbreak app-injected dylib run #41: commit `51396ab7f495f4cabd3cef49410e190d1263a487` on `dev/nonjb-injected-dylib`; source validation and build passed; artifact #17443247154 contains the raw universal arm64/arm64e dylib and injection notes.
+- The bug-fix release is published at [dev-2026-12-21-fix1](https://github.com/letuanhuy580-cmyk/Kyo-Game-Translator/releases/tag/dev-2026-12-21-fix1).
+- Both build workflows have been restored to manual-only (`workflow_dispatch`) after the successful runs.
 
-## Latest bug-fix work in progress — 2026-12-21
+## Latest bug-fix work — CI passed, device validation pending — 2026-12-21
 
 - AI Context translation now falls back to the active Quick profile when no AI Context profile is selected. The AI Context prompt and mode are still passed through the provider.
 - Editing an older saved API account restores an enabled Quick profile if one is missing.
 - API Manager now has a visible Đóng control for returning from the full-screen manager.
 - Both overlay regions now include a dedicated press-and-hold grip to move the frame; corner handles remain for resizing.
 - The in-game Menu now offers a copyable privacy-safe diagnostic log. It records timestamps, OCR event counts, translation mode and error domain/code only; it excludes API keys, recognized text and provider request bodies.
-- The runtime keeps the overlay window's standard root-background pass-through behavior so presented Kyo modal controls are not rejected by an over-restrictive hit test.
-- These source changes are not yet certified by a new CI run or by on-device testing. The host game's touch behavior must still be manually verified on the target app/device. No alternate game identifier was requested or added.
+- Overlay hit testing keeps presented Kyo modal controls eligible and returns nil for empty root-background hits so the underlying game window can receive those touches.
+- Source contract tests passed for both build branches, native unit tests passed for the jailbreak branch, and both build workflows completed successfully. No target-game identifier was requested or added.
 
 ## Not yet proven on a real device/game
 
