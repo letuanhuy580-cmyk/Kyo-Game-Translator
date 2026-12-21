@@ -12,6 +12,7 @@ static NSString * const KGTProviderGemini = @"gemini";
 static NSString * const KGTProviderDeepL = @"deepl";
 static NSString * const KGTProviderCustom = @"custom";
 static NSString * const KGTProviderOffline = @"offline";
+static NSString * const KGTOfflineModelIdentifier = @"apple-translation-local";
 
 @interface KGTAPIManagerViewController () <SFSafariViewControllerDelegate>
 @property (nonatomic, strong) KGTProviderAccountStore *accountStore;
@@ -19,6 +20,8 @@ static NSString * const KGTProviderOffline = @"offline";
 @property (nonatomic, strong) KGTCredentialVault *credentialVault;
 @property (nonatomic, copy) NSArray<NSDictionary<NSString *, NSString *> *> *providerDescriptors;
 @property (nonatomic, copy) NSString *pendingProviderIdentifier;
+- (void)activateOfflineTranslation;
+- (void)createProfileForAccount:(KGTProviderAccount *)account role:(KGTConnectionProfileRole)role suffix:(NSString *)suffix;
 @end
 
 @implementation KGTAPIManagerViewController
@@ -41,7 +44,7 @@ static NSString * const KGTProviderOffline = @"offline";
         @{@"identifier": KGTProviderGemini, @"title": @"Google Gemini"},
         @{@"identifier": KGTProviderDeepL, @"title": @"DeepL"},
         @{@"identifier": KGTProviderCustom, @"title": @"API tuỳ chỉnh"},
-        @{@"identifier": KGTProviderOffline, @"title": @"Dịch ngoại tuyến"}
+        @{@"identifier": KGTProviderOffline, @"title": @"Dịch ngoại tuyến · Apple"}
     ];
 
     UIView *header = [[UIView alloc] initWithFrame:CGRectMake(0, 0, CGRectGetWidth(self.tableView.bounds), 116.0)];
@@ -105,7 +108,7 @@ static NSString * const KGTProviderOffline = @"offline";
     }
     NSString *identifier = self.providerDescriptors[section][@"identifier"];
     if ([identifier isEqualToString:KGTProviderOffline]) {
-        return @"Bản này chưa tích hợp mô hình dịch ngoại tuyến. Chọn dịch vụ API để dùng chức năng Dịch ngay.";
+        return @"Dịch cục bộ bằng Apple Translation · iOS 18+ · cần gói ngôn ngữ đã tải trong ứng dụng Dịch.";
     }
     if ([identifier isEqualToString:KGTProviderDeepL]) {
         return @"DeepL không cần Model ID trong bản này. API key được lưu riêng trong iOS Keychain.";
@@ -120,7 +123,7 @@ static NSString * const KGTProviderOffline = @"offline";
     }
     NSString *providerIdentifier = self.providerDescriptors[section][@"identifier"];
     if ([providerIdentifier isEqualToString:KGTProviderOffline]) {
-        return 1;
+        return MAX([self.accountStore accountsForProvider:providerIdentifier].count, 1);
     }
     NSArray *accounts = [self.accountStore accountsForProvider:providerIdentifier];
     return MAX(accounts.count, 1);
@@ -158,10 +161,20 @@ static NSString * const KGTProviderOffline = @"offline";
     NSString *providerTitle = self.providerDescriptors[indexPath.section][@"title"];
 
     if ([providerIdentifier isEqualToString:KGTProviderOffline]) {
-        cell.textLabel.text = @"Chưa có mô hình ngoại tuyến";
-        cell.detailTextLabel.text = @"Chưa tích hợp trong bản thử nghiệm này.";
-        cell.textLabel.textColor = [UIColor colorWithWhite:1.0 alpha:0.72];
-        cell.selectionStyle = UITableViewCellSelectionStyleNone;
+        NSArray<KGTProviderAccount *> *offlineAccounts = [self.accountStore accountsForProvider:providerIdentifier];
+        if (offlineAccounts.count == 0) {
+            cell.textLabel.text = @"Bật Dịch ngoại tuyến miễn phí";
+            cell.detailTextLabel.text = @"Apple Translation · xử lý trên thiết bị · không cần API key";
+            cell.textLabel.textColor = [UIColor colorWithRed:0.45 green:0.88 blue:0.72 alpha:1.0];
+        } else {
+            KGTProviderAccount *offlineAccount = offlineAccounts[indexPath.row];
+            KGTConnectionProfile *activeQuick = [self.profileStore activeProfileForRole:KGTConnectionProfileRoleQuick];
+            BOOL isActive = [activeQuick.credentialIdentifier isEqualToString:offlineAccount.credentialIdentifier];
+            cell.textLabel.text = offlineAccount.displayName;
+            cell.detailTextLabel.text = [NSString stringWithFormat:@"Apple Translation · %@",
+                isActive ? @"ĐANG DÙNG · cục bộ" : @"đã bật · cục bộ"];
+        }
+        cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
         return cell;
     }
 
@@ -195,8 +208,12 @@ static NSString * const KGTProviderOffline = @"offline";
 
     NSString *providerIdentifier = self.providerDescriptors[indexPath.section][@"identifier"];
     if ([providerIdentifier isEqualToString:KGTProviderOffline]) {
-        [self showMessage:@"Chưa có dịch ngoại tuyến"
-                  message:@"Bản này chưa tích hợp mô hình dịch ngoại tuyến. Anh hãy chọn một dịch vụ API để dùng Dịch ngay."];
+        NSArray<KGTProviderAccount *> *offlineAccounts = [self.accountStore accountsForProvider:providerIdentifier];
+        if (offlineAccounts.count == 0 || indexPath.row >= (NSInteger)offlineAccounts.count) {
+            [self activateOfflineTranslation];
+        } else {
+            [self showActionsForAccount:offlineAccounts[indexPath.row]];
+        }
         return;
     }
 
@@ -214,13 +231,14 @@ static NSString * const KGTProviderOffline = @"offline";
                                                               preferredStyle:UIAlertControllerStyleActionSheet];
     for (NSDictionary *descriptor in self.providerDescriptors) {
         NSString *identifier = descriptor[@"identifier"];
-        if ([identifier isEqualToString:KGTProviderOffline]) {
-            continue;
-        }
         [picker addAction:[UIAlertAction actionWithTitle:descriptor[@"title"]
                                                    style:UIAlertActionStyleDefault
                                                  handler:^(__unused UIAlertAction *action) {
-            [self showAddAccountFormForProvider:identifier];
+            if ([identifier isEqualToString:KGTProviderOffline]) {
+                [self activateOfflineTranslation];
+            } else {
+                [self showAddAccountFormForProvider:identifier];
+            }
         }]];
     }
     [picker addAction:[UIAlertAction actionWithTitle:@"Huỷ" style:UIAlertActionStyleCancel handler:nil]];
@@ -445,6 +463,63 @@ static NSString * const KGTProviderOffline = @"offline";
     [self presentViewController:form animated:YES completion:nil];
 }
 
+- (void)activateOfflineTranslation {
+    NSArray<KGTProviderAccount *> *existing = [self.accountStore accountsForProvider:KGTProviderOffline];
+    KGTProviderAccount *account = nil;
+    for (KGTProviderAccount *candidate in existing) {
+        if (candidate.isEnabled) {
+            account = candidate;
+            break;
+        }
+    }
+
+    if (!account) {
+        NSString *identifier = NSUUID.UUID.UUIDString;
+        account = [[KGTProviderAccount alloc]
+            initWithAccountIdentifier:[NSString stringWithFormat:@"offline-%@", identifier]
+            providerIdentifier:KGTProviderOffline
+            displayName:@"Apple Translation · Cục bộ"
+            credentialIdentifier:[NSString stringWithFormat:@"offline-local-%@", identifier]
+            modelIdentifier:KGTOfflineModelIdentifier
+            endpointURLString:nil
+            enabled:YES];
+        NSError *error = nil;
+        if (!account || ![self.accountStore saveAccount:account error:&error]) {
+            [self showMessage:@"Không bật được dịch ngoại tuyến"
+                      message:error.localizedDescription ?: @"Không thể lưu cấu hình dịch cục bộ."];
+            return;
+        }
+    }
+
+    KGTConnectionProfile *quickProfile = nil;
+    for (KGTConnectionProfile *profile in [self.profileStore allProfiles]) {
+        if (profile.role == KGTConnectionProfileRoleQuick && profile.isEnabled &&
+            [profile.credentialIdentifier isEqualToString:account.credentialIdentifier] &&
+            [profile.providerIdentifier isEqualToString:KGTProviderOffline] &&
+            [profile.modelIdentifier isEqualToString:KGTOfflineModelIdentifier]) {
+            quickProfile = profile;
+            break;
+        }
+    }
+
+    if (quickProfile) {
+        NSError *error = nil;
+        if (![self.profileStore setActiveProfileIdentifier:quickProfile.profileIdentifier
+                                                    forRole:KGTConnectionProfileRoleQuick
+                                                      error:&error]) {
+            [self showMessage:@"Không kích hoạt được Dịch nhanh"
+                      message:error.localizedDescription ?: @"Không thể chọn cấu hình ngoại tuyến."];
+            return;
+        }
+    } else {
+        [self createProfileForAccount:account role:KGTConnectionProfileRoleQuick suffix:@"quick"];
+    }
+
+    [self.tableView reloadData];
+    [self showMessage:@"Đã bật Dịch ngoại tuyến miễn phí"
+              message:@"Kyo dùng Apple Translation để xử lý ngay trên thiết bị, không cần API key và không gửi văn bản game tới dịch vụ API. Cần iOS 18 trở lên và gói ngôn ngữ đã được tải trong ứng dụng Dịch của Apple. Cặp ngôn ngữ không được Apple hỗ trợ sẽ báo rõ, không tự chuyển sang API."];
+}
+
 - (void)createProfileForAccount:(KGTProviderAccount *)account
                            role:(KGTConnectionProfileRole)role
                          suffix:(NSString *)suffix {
@@ -471,6 +546,7 @@ static NSString * const KGTProviderOffline = @"offline";
     if ([providerIdentifier isEqualToString:KGTProviderOpenAI]) return @"gpt-6-luna";
     if ([providerIdentifier isEqualToString:KGTProviderGemini]) return @"gemini-3.8-flash";
     if ([providerIdentifier isEqualToString:KGTProviderDeepL]) return @"default";
+    if ([providerIdentifier isEqualToString:KGTProviderOffline]) return KGTOfflineModelIdentifier;
     return @"";
 }
 
@@ -579,8 +655,12 @@ static NSString * const KGTProviderOffline = @"offline";
 }
 
 - (void)showActionsForAccount:(KGTProviderAccount *)account {
+    BOOL isOffline = [account.providerIdentifier isEqualToString:KGTProviderOffline];
+    NSString *accountSummary = isOffline
+        ? @"Apple Translation · chạy cục bộ · không cần API key"
+        : [NSString stringWithFormat:@"%@ · %@\nAPI key: đã lưu an toàn (được ẩn)", account.providerIdentifier, account.modelIdentifier];
     UIAlertController *actions = [UIAlertController alertControllerWithTitle:account.displayName
-                                                                      message:[NSString stringWithFormat:@"%@ · %@\nAPI key: đã lưu an toàn (được ẩn)", account.providerIdentifier, account.modelIdentifier]
+                                                                      message:accountSummary
                                                                preferredStyle:UIAlertControllerStyleActionSheet];
     [actions addAction:[UIAlertAction actionWithTitle:@"Kiểm tra kết nối"
                                                 style:UIAlertActionStyleDefault
@@ -595,11 +675,13 @@ static NSString * const KGTProviderOffline = @"offline";
             [self showModelPickerForAccount:account];
         }]];
     }
-    [actions addAction:[UIAlertAction actionWithTitle:@"Sửa kết nối"
-                                                style:UIAlertActionStyleDefault
-                                              handler:^(__unused UIAlertAction *action) {
-        [self showAccountFormForProvider:account.providerIdentifier existingAccount:account];
-    }]];
+    if (![account.providerIdentifier isEqualToString:KGTProviderOffline]) {
+        [actions addAction:[UIAlertAction actionWithTitle:@"Sửa kết nối"
+                                                    style:UIAlertActionStyleDefault
+                                                  handler:^(__unused UIAlertAction *action) {
+            [self showAccountFormForProvider:account.providerIdentifier existingAccount:account];
+        }]];
+    }
     [actions addAction:[UIAlertAction actionWithTitle:@"Tạo cấu hình AI ngữ cảnh"
                                                 style:UIAlertActionStyleDefault
                                               handler:^(__unused UIAlertAction *action) {
@@ -617,9 +699,13 @@ static NSString * const KGTProviderOffline = @"offline";
 }
 
 - (void)confirmConnectionTestForAccount:(KGTProviderAccount *)account {
+    BOOL isOffline = [account.providerIdentifier isEqualToString:KGTProviderOffline];
+    NSString *testMessage = isOffline
+        ? @"Kyo sẽ dịch câu thử bằng Apple Translation ngay trên thiết bị. Không gửi nội dung lên API và không cần API key. Kết quả cần gói ngôn ngữ phù hợp đã được cài."
+        : @"Kyo sẽ gửi câu thử ngắn “Hello” tới nhà cung cấp và yêu cầu dịch sang tiếng Việt. Không gửi văn bản game hoặc API key. Yêu cầu có thể dùng hạn mức hoặc phát sinh phí theo gói API.";
     UIAlertController *confirmation = [UIAlertController
         alertControllerWithTitle:@"Kiểm tra kết nối?"
-        message:@"Kyo sẽ gửi câu thử ngắn “Hello” tới nhà cung cấp và yêu cầu dịch sang tiếng Việt. Không gửi văn bản game hoặc API key. Yêu cầu có thể dùng hạn mức hoặc phát sinh phí theo gói API."
+        message:testMessage
         preferredStyle:UIAlertControllerStyleAlert];
 
     __weak typeof(self) weakSelf = self;
@@ -685,7 +771,8 @@ static NSString * const KGTProviderOffline = @"offline";
                                                      style:UIAlertActionStyleDestructive
                                                    handler:^(__unused UIAlertAction *action) {
         NSError *error = nil;
-        if (![self.credentialVault deleteCredentialForIdentifier:account.credentialIdentifier error:&error]) {
+        if (![account.providerIdentifier isEqualToString:KGTProviderOffline] &&
+            ![self.credentialVault deleteCredentialForIdentifier:account.credentialIdentifier error:&error]) {
             [self showMessage:@"Lỗi Keychain" message:error.localizedDescription ?: @"Không thể xoá API key."];
             return;
         }
