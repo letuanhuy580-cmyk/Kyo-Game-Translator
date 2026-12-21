@@ -61,11 +61,20 @@ NSString * const KGTTranslationServiceErrorDomain = @"com.kyo.gametranslator.ser
 
 - (KGTHTTPTranslationProvider *)providerForRole:(KGTConnectionProfileRole)role error:(NSError **)error {
     KGTConnectionProfile *profile = [self.profileStore activeProfileForRole:role];
+
+    // AI Context is an enhancement, not a hard dependency for translation.
+    // If the user has only saved a Quick connection, reuse that connection
+    // while keeping the AI Context prompt/mode. This avoids a blank result
+    // simply because a separate AI Context profile has not been created yet.
+    if (!profile && role == KGTConnectionProfileRoleAIContext) {
+        profile = [self.profileStore activeProfileForRole:KGTConnectionProfileRoleQuick];
+    }
+
     if (!profile) {
         if (error) {
             *error = [self serviceError:1 message:(role == KGTConnectionProfileRoleQuick
-                ? @"No active Quick profile is selected. Choose one in Engine / API Manager."
-                : @"No active AI Context profile is selected. Choose one in Engine / API Manager.")];
+                ? @"No active Quick profile is selected. Save or select a Quick profile in Engine / API Manager."
+                : @"No active AI Context or Quick profile is selected. Save an API connection in Engine / API Manager.")];
         }
         return nil;
     }
