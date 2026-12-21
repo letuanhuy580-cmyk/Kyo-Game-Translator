@@ -66,7 +66,8 @@ static const NSUInteger KGTDiagnosticsMaximumBytes = 128 * 1024;
 
         NSString *safeEvent = [self redactedMessage:event ?: @"event"];
         NSString *safeMessage = [self redactedMessage:message ?: @""];
-        NSString *timestamp = [NSISO8601DateFormatter new].stringFromDate:[NSDate date];
+        NSISO8601DateFormatter *formatter = [[NSISO8601DateFormatter alloc] init];
+        NSString *timestamp = [formatter stringFromDate:[NSDate date]];
         NSString *line = [NSString stringWithFormat:@"%@ [%@] %@\n", timestamp, safeEvent, safeMessage];
         NSData *lineData = [line dataUsingEncoding:NSUTF8StringEncoding];
         NSData *existingData = [NSData dataWithContentsOfURL:url];
