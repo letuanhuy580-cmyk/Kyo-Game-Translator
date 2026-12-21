@@ -216,10 +216,10 @@ static NSString * const KGTProviderOffline = @"offline";
 
     if ([providerIdentifier isEqualToString:KGTProviderOpenAI]) {
         urlString = @"https://platform.openai.com/api-keys";
-        instructions = @"Mở trang OpenAI để tạo API key. Quay lại Kyo, nhập API key và Model ID mà tài khoản của anh được phép dùng.";
+        instructions = @"Mở trang OpenAI để tạo API key. Quay lại Kyo và nhập key; sau khi lưu, mở tuỳ chọn kết nối để chọn Model.";
     } else if ([providerIdentifier isEqualToString:KGTProviderGemini]) {
         urlString = @"https://aistudio.google.com/app/apikey";
-        instructions = @"Mở Google AI Studio, tạo hoặc sao chép API key. Quay lại Kyo và nhập key cùng Model ID có trong tài khoản.";
+        instructions = @"Mở Google AI Studio, tạo hoặc sao chép API key. Quay lại Kyo và nhập key; sau khi lưu, mở tuỳ chọn kết nối để chọn Model.";
     } else if ([providerIdentifier isEqualToString:KGTProviderDeepL]) {
         urlString = @"https://developers.deepl.com/docs/getting-started/quickstart";
         instructions = @"Mở hướng dẫn DeepL để lấy API key. Bản Kyo này dùng endpoint DeepL API Free mặc định và không cần Model ID.";
