@@ -361,6 +361,7 @@ class LiveGameRuntimeTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.runtime = source("src/Runtime/KGTLiveGameRuntime.m")
+        cls.menu = source("src/UI/KGTGameMenuViewController.m")
         cls.tweak = source("Tweak.xm")
         cls.makefile = source("Makefile")
 
@@ -412,10 +413,10 @@ class LiveGameRuntimeTests(unittest.TestCase):
         self.assertIn('setOCRStatus:', self.runtime)
         self.assertIn('recognizedText:(NSString *)text', self.runtime)
         self.assertIn('@"Menu"', self.runtime)
-        self.assertIn('Dịch vụ / API và Model', self.runtime)
-        self.assertIn('Văn bản gần nhất', self.runtime)
+        self.assertIn('Dịch vụ / API và Model', self.menu)
+        self.assertIn('VĂN BẢN NHẬN DIỆN GẦN NHẤT', self.menu)
         self.assertIn('OCR diagnostics belong in the Menu', self.runtime)
-        self.assertIn('Quét lại ngay', self.runtime)
+        self.assertIn('Quét lại ngay', self.menu)
 
     def test_overlay_root_controller_follows_host_orientation(self):
         self.assertIn('KGTOverlayRootViewController', self.runtime)
@@ -451,6 +452,7 @@ class ContextAndModelSelectionTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.runtime = source("src/Runtime/KGTLiveGameRuntime.m")
+        cls.menu = source("src/UI/KGTGameMenuViewController.m")
         cls.context_ui = source("src/UI/KGTContextPromptViewController.m")
         cls.provider = source("src/Providers/KGTHTTPTranslationProvider.m")
         cls.manager = source("src/UI/KGTAPIManagerViewController.m")
@@ -458,7 +460,7 @@ class ContextAndModelSelectionTests(unittest.TestCase):
 
     def test_ai_context_editor_is_compiled_and_saved(self):
         self.assertIn("src/UI/KGTContextPromptViewController.m", self.makefile)
-        self.assertIn('actionWithTitle:@"Ngữ cảnh AI"', self.runtime)
+        self.assertIn('actionButton:@"Ngữ cảnh AI"', self.menu)
         self.assertIn("KGTContextPromptViewController", self.runtime)
         self.assertIn("KGTGameAIContextPrompt", self.context_ui)
         self.assertIn("NSUserDefaults", self.context_ui)
