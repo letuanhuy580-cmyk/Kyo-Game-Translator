@@ -1,4 +1,6 @@
 #import "KGTHTTPTranslationProvider.h"
+#import "KGTOfflineTranslationBridge.h"
+#include <stdint.h>
 
 NSString * const KGTHTTPTranslationProviderErrorDomain = @"com.kyo.gametranslator.provider";
 static NSString * const KGTProviderOpenAI = @"openai";
@@ -13,6 +15,33 @@ static NSString * const KGTGameAIContextPromptKey = @"KGTGameAIContextPrompt";
 @property (nonatomic, strong) KGTCredentialVault *credentialVault;
 @property (nonatomic, strong) NSURLSession *session;
 @end
+
+static void KGTOfflineTranslationDidComplete(
+    uintptr_t context,
+    const char *translatedText,
+    const char *errorMessage
+) {
+    if (context == 0) return;
+    id retainedObject = (__bridge_transfer id)(void *)context;
+    void (^completion)(NSString * _Nullable, NSError * _Nullable) = retainedObject;
+    if (!completion) return;
+
+    if (translatedText && translatedText[0] != '\0') {
+        NSString *result = [NSString stringWithUTF8String:translatedText];
+        if (result.length > 0) {
+            completion(result, nil);
+            return;
+        }
+    }
+
+    NSString *message = errorMessage && errorMessage[0] != '\0'
+        ? [NSString stringWithUTF8String:errorMessage]
+        : @"Apple Translation không thể hoàn tất bản dịch.";
+    NSError *error = [NSError errorWithDomain:KGTHTTPTranslationProviderErrorDomain
+                                         code:10
+                                     userInfo:@{NSLocalizedDescriptionKey: message ?: @"Dịch ngoại tuyến thất bại."}];
+    completion(nil, error);
+}
 
 @implementation KGTHTTPTranslationProvider
 
@@ -127,7 +156,17 @@ static NSString * const KGTGameAIContextPromptKey = @"KGTGameAIContextPrompt";
         return;
     }
     if ([provider isEqualToString:KGTProviderOffline]) {
-        completion(nil,[self errorWithCode:10 description:@"Offline translation model is not installed in this build."]);
+        if (!completion) return;
+        if (@available(iOS 18.0, *)) {
+            void *retainedCompletion = (__bridge_retained void *)[completion copy];
+            KGTOfflineTranslate(text.UTF8String,
+                                targetLanguage.UTF8String,
+                                (uintptr_t)retainedCompletion,
+                                KGTOfflineTranslationDidComplete);
+        } else {
+            completion(nil, [self errorWithCode:10
+                description:@"Dịch ngoại tuyến bằng Apple Translation cần iOS 18 trở lên."]);
+        }
         return;
     }
     NSURL *endpoint=[self validatedEndpointForProvider:provider];
