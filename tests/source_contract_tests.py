@@ -498,6 +498,8 @@ class ContextAndModelSelectionTests(unittest.TestCase):
         service = source("src/Core/KGTTranslationService.m")
         self.assertIn("AI Context is an enhancement", service)
         self.assertIn("activeProfileForRole:KGTConnectionProfileRoleQuick", service)
+        self.assertIn("if (!profile) {\n            profile = [self ensureActiveQuickProfileWithOfflineFallback:error];", service)
+        self.assertIn("if (error && !*error)", service)
 
     def test_missing_quick_profile_bootstraps_local_offline_profile(self):
         service = source("src/Core/KGTTranslationService.m")
