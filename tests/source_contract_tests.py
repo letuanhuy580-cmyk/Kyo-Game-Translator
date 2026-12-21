@@ -56,7 +56,7 @@ class ProviderContractTests(unittest.TestCase):
 
     def test_builtin_endpoints_and_https_validation(self):
         for endpoint in (
-            "https://api.openai.com/v1/chat/completions",
+            "https://api.openai.com/v1/responses",
             "https://generativelanguage.googleapis.com",
             "https://api-free.deepl.com/v2/translate",
         ):
@@ -75,7 +75,7 @@ class ProviderContractTests(unittest.TestCase):
                 self.assertIn(field, self.provider)
 
     def test_response_parsers_cover_provider_shapes(self):
-        for key in ('@"choices"', '@"candidates"', '@"translations"', '@"translated_text"', '@"translation"'):
+        for key in ('@"output"', '@"output_text"', '@"choices"', '@"candidates"', '@"translations"', '@"translated_text"', '@"translation"'):
             with self.subTest(key=key):
                 self.assertIn(key, self.provider)
 
