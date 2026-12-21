@@ -15,11 +15,37 @@
 @implementation KGTResizeHandleView
 @end
 
+@interface KGTMoveHandleView : UIView
+@end
+@implementation KGTMoveHandleView
+@end
+
+static KGTMoveHandleView *KGTCreateMoveHandleView(void) {
+    KGTMoveHandleView *handle = [[KGTMoveHandleView alloc] initWithFrame:CGRectMake(0, 0, 54, 18)];
+    handle.backgroundColor = [UIColor colorWithRed:0.10 green:0.35 blue:0.55 alpha:0.96];
+    handle.layer.cornerRadius = 9.0;
+    handle.layer.borderWidth = 1.0;
+    handle.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.75].CGColor;
+    handle.accessibilityLabel = @"Nhấn giữ rồi kéo để di chuyển khung";
+    handle.isAccessibilityElement = YES;
+
+    UILabel *grip = [[UILabel alloc] initWithFrame:handle.bounds];
+    grip.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    grip.text = @"•••";
+    grip.textAlignment = NSTextAlignmentCenter;
+    grip.font = [UIFont systemFontOfSize:11 weight:UIFontWeightHeavy];
+    grip.textColor = UIColor.whiteColor;
+    grip.userInteractionEnabled = NO;
+    [handle addSubview:grip];
+    return handle;
+}
+
 @interface KGTLiveRegionFrameView : UIView
 @property (nonatomic, copy) NSString *caption;
 @property (nonatomic) BOOL showsEditingChrome;
 @property (nonatomic, strong) UIView *topLeftHandle;
 @property (nonatomic, strong) UIView *bottomRightHandle;
+@property (nonatomic, strong) KGTMoveHandleView *moveHandle;
 @end
 
 @implementation KGTLiveRegionFrameView
@@ -38,6 +64,8 @@
         _bottomRightHandle = [self newCornerHandle];
         [self addSubview:_topLeftHandle];
         [self addSubview:_bottomRightHandle];
+        _moveHandle = KGTCreateMoveHandleView();
+        [self addSubview:_moveHandle];
     }
     return self;
 }
@@ -58,6 +86,7 @@
     self.topLeftHandle.frame = CGRectMake(1, 1, 30, 30);
     self.bottomRightHandle.frame = CGRectMake(MAX(0, self.bounds.size.width - 31),
                                                MAX(0, self.bounds.size.height - 31), 30, 30);
+    self.moveHandle.frame = CGRectMake(MAX(38, self.bounds.size.width - 64), 5, 54, 18);
 }
 
 - (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event {
@@ -69,6 +98,7 @@
     _showsEditingChrome = value;
     self.topLeftHandle.hidden = !value;
     self.bottomRightHandle.hidden = !value;
+    self.moveHandle.hidden = !value;
     [self setNeedsDisplay];
 }
 
@@ -131,6 +161,7 @@
 @property (nonatomic, strong) UILabel *translationLabel;
 @property (nonatomic, strong) UIView *topLeftHandle;
 @property (nonatomic, strong) UIView *bottomRightHandle;
+@property (nonatomic, strong) KGTMoveHandleView *moveHandle;
 @property (nonatomic) BOOL showsEditingChrome;
 - (void)setOCRStatus:(NSString *)status recognizedText:(NSString *)text;
 - (void)setTranslation:(NSString *)text;
@@ -211,6 +242,8 @@
         self.clipsToBounds = NO;
         [self addSubview:_topLeftHandle];
         [self addSubview:_bottomRightHandle];
+        _moveHandle = KGTCreateMoveHandleView();
+        [self addSubview:_moveHandle];
     }
     return self;
 }
@@ -220,6 +253,7 @@
     self.topLeftHandle.frame = CGRectMake(1, 1, 30, 30);
     self.bottomRightHandle.frame = CGRectMake(MAX(0, self.bounds.size.width - 31),
                                                MAX(0, self.bounds.size.height - 31), 30, 30);
+    self.moveHandle.frame = CGRectMake(MAX(38, self.bounds.size.width - 64), 5, 54, 18);
 }
 
 - (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event {
@@ -246,6 +280,7 @@
     _showsEditingChrome = value;
     self.topLeftHandle.hidden = !value;
     self.bottomRightHandle.hidden = !value;
+    self.moveHandle.hidden = !value;
     [self setNeedsDisplay];
 }
 
@@ -342,7 +377,8 @@
     if (self.interactiveToolbar && cursor == self.interactiveToolbar) return nil;
 
     // Frame interiors remain transparent; only the two resize handles are active.
-    if ([hit isKindOfClass:KGTResizeHandleView.class]) return hit;
+    if ([hit isKindOfClass:KGTResizeHandleView.class] ||
+        [hit isKindOfClass:KGTMoveHandleView.class]) return hit;
 
     // Re-open bubble and any standalone Kyo control.
     if ([hit isKindOfClass:UIControl.class]) return hit;
@@ -359,8 +395,11 @@
 @implementation KGTOverlayPassthroughWindow
 
 - (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event {
+    UIView *root = self.rootViewController.view;
     UIView *hit = [super hitTest:point withEvent:event];
-    if (!hit || hit == self.rootViewController.view) return nil;
+    // Do not let this full-screen window claim blank background or any view
+    // outside its own explicit Kyo controls / presented modal hierarchy.
+    if (!hit || hit == root || (root && ![hit isDescendantOfView:root])) return nil;
     return hit;
 }
 
@@ -398,6 +437,10 @@
 @property (nonatomic, copy) NSString *lastTranslationText;
 @property (nonatomic, copy) NSString *lastTranslationError;
 @property (nonatomic) KGTTranslationMode translationMode;
+@property (nonatomic, strong) NSMutableArray<NSString *> *diagnosticEntries;
+@property (nonatomic) CGPoint lastMovePoint;
+- (void)recordDiagnostic:(NSString *)event;
+- (NSString *)diagnosticLogText;
 @end
 
 @implementation KGTLiveGameRuntime
@@ -422,6 +465,7 @@
         _lastTranslationText = @"";
         _lastTranslationError = @"";
         _translationMode = KGTTranslationModeQuick;
+        _diagnosticEntries = [NSMutableArray array];
         _scanning = YES;
     }
     return self;
@@ -472,6 +516,7 @@
     [self buildOverlay];
     [self updateFrameLayout];
     [self setLocked:NO];
+    [self recordDiagnostic:@"overlay.attach.success interaction=passthrough"];
     [self startCaptureTimer];
     return YES;
 }
@@ -492,6 +537,8 @@
     [self installResizeGestureOnHandle:scan.bottomRightHandle corner:2];
     [self installResizeGestureOnHandle:translation.topLeftHandle corner:1];
     [self installResizeGestureOnHandle:translation.bottomRightHandle corner:2];
+    [self installMoveGestureOnHandle:scan.moveHandle];
+    [self installMoveGestureOnHandle:translation.moveHandle];
 
     UIVisualEffectView *bar = [[UIVisualEffectView alloc] initWithEffect:
         [UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemMaterialDark]];
@@ -628,6 +675,45 @@
     }
 }
 
+- (void)installMoveGestureOnHandle:(UIView *)handle {
+    if (!handle) return;
+    UILongPressGestureRecognizer *hold = [[UILongPressGestureRecognizer alloc]
+        initWithTarget:self action:@selector(handleFrameMove:)];
+    hold.minimumPressDuration = 0.22;
+    hold.allowableMovement = 1000.0;
+    hold.cancelsTouchesInView = NO;
+    hold.delegate = self;
+    [handle addGestureRecognizer:hold];
+}
+
+- (void)handleFrameMove:(UILongPressGestureRecognizer *)gesture {
+    if (self.locked || !gesture.view) return;
+    UIView *frameView = gesture.view.superview;
+    if (frameView != self.scanFrame && frameView != self.translationFrame) return;
+
+    CGPoint current = [gesture locationInView:self.rootView];
+    if (gesture.state == UIGestureRecognizerStateBegan) {
+        self.lastMovePoint = current;
+        [self recordDiagnostic:frameView == self.scanFrame
+            ? @"frame.move.begin region=scan" : @"frame.move.begin region=translation"];
+        return;
+    }
+    if (gesture.state != UIGestureRecognizerStateChanged) return;
+
+    CGPoint delta = CGPointMake(current.x - self.lastMovePoint.x, current.y - self.lastMovePoint.y);
+    self.lastMovePoint = current;
+    CGRect frame = frameView.frame;
+    frame.origin.x += delta.x;
+    frame.origin.y += delta.y;
+    frameView.frame = [self clampedFrame:frame];
+
+    if (frameView == self.scanFrame) {
+        self.scanNormalizedRect = [self normalizedRectForFrame:frameView.frame];
+    } else {
+        self.translationNormalizedRect = [self normalizedRectForFrame:frameView.frame];
+    }
+}
+
 - (BOOL)gestureRecognizer:(UIGestureRecognizer *)gestureRecognizer
 shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherGestureRecognizer {
     return YES;
@@ -728,6 +814,9 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
     self.menuController = menu;
     menu.openAPIHandler = ^{ [weakSelf openAPIManager]; };
     menu.openAIContextHandler = ^{ [weakSelf presentAIContextEditor]; };
+    menu.diagnosticsTextHandler = ^NSString * _Nullable {
+        return [weakSelf diagnosticLogText];
+    };
     menu.toggleScanningHandler = ^{
         [weakSelf dismissCurrentMenuAndPerform:^{ [weakSelf toggleScanning]; }];
     };
@@ -803,6 +892,9 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
         [picker addAction:[UIAlertAction actionWithTitle:item[@"title"] style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
             weakSelf.translationMode = [item[@"mode"] integerValue];
             weakSelf.lastTranslationError = @"";
+            NSString *modeKey = weakSelf.translationMode == KGTTranslationModeAIContext
+                ? @"ai_context" : (weakSelf.translationMode == KGTTranslationModeHybrid ? @"hybrid" : @"quick");
+            [weakSelf recordDiagnostic:[NSString stringWithFormat:@"translation.mode.selected=%@", modeKey]];
             [weakSelf updateOCRStatus:[NSString stringWithFormat:@"Đã chọn chế độ %@", item[@"title"]]];
         }]];
     }
@@ -869,6 +961,7 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
     // This prevents the translated text from being fed back into the OCR loop.
     UIImage *snapshot = [self snapshotOfHostWindow];
     if (!snapshot) {
+        [self recordDiagnostic:@"ocr.snapshot.failed"];
         [self updateOCRStatus:@"Không lấy được khung hình từ cửa sổ game"];
         return;
     }
@@ -887,6 +980,8 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
         if (!strongSelf) return;
         strongSelf.ocrInFlight = NO;
         if (error) {
+            [strongSelf recordDiagnostic:[NSString stringWithFormat:@"ocr.failed domain=%@ code=%ld",
+                error.domain ?: @"unknown", (long)error.code]];
             [strongSelf updateOCRStatus:error.localizedDescription ?: @"Vision OCR gặp lỗi"];
             return;
         }
@@ -910,6 +1005,7 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
         NSString *text = [lines componentsJoinedByString:@"\n"];
         if (text.length == 0) {
             strongSelf.lastRecognizedText = @"";
+            [strongSelf recordDiagnostic:@"ocr.completed chars=0"];
             [strongSelf updateOCRStatus:@"Chưa phát hiện chữ trong vùng quét"];
             return;
         }
@@ -918,6 +1014,8 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
             return;
         }
         strongSelf.lastRecognizedText = text;
+        [strongSelf recordDiagnostic:[NSString stringWithFormat:@"ocr.completed chars=%lu",
+            (unsigned long)text.length]];
         [strongSelf updateOCRStatus:@"Đã nhận chữ · đang dịch…"];
         [strongSelf translateChangedText:text];
     }];
@@ -927,10 +1025,15 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
     if (text.length == 0) return;
     if (self.translationInFlight) {
         self.pendingText = text;
+        [self recordDiagnostic:@"translation.queued reason=in_flight"];
         return;
     }
 
     self.translationInFlight = YES;
+    NSString *modeKey = self.translationMode == KGTTranslationModeAIContext
+        ? @"ai_context" : (self.translationMode == KGTTranslationModeHybrid ? @"hybrid" : @"quick");
+    [self recordDiagnostic:[NSString stringWithFormat:@"translation.started mode=%@ chars=%lu",
+        modeKey, (unsigned long)text.length]];
     __weak typeof(self) weakSelf = self;
     [self.translationService translateText:text
                              sourceLanguage:nil
@@ -943,11 +1046,15 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
 
         if ([text isEqualToString:strongSelf.lastRecognizedText]) {
             if (translatedText.length > 0) {
+                [strongSelf recordDiagnostic:[NSString stringWithFormat:@"translation.succeeded mode=%@ chars=%lu",
+                    modeKey, (unsigned long)translatedText.length]];
                 [strongSelf.translationFrame setTranslation:translatedText];
                 strongSelf.lastTranslationText = [translatedText copy];
                 strongSelf.lastTranslationError = @"";
                 [strongSelf refreshMenuDiagnostics];
             } else {
+                [strongSelf recordDiagnostic:[NSString stringWithFormat:@"translation.failed mode=%@ domain=%@ code=%ld",
+                    modeKey, error.domain ?: @"unknown", (long)error.code]];
                 strongSelf.lastTranslationError = error.localizedDescription ?: @"Kiểm tra cấu hình dịch vụ";
                 [strongSelf refreshMenuDiagnostics];
                 [strongSelf updateOCRStatus:@"OCR đã chạy · Dịch chưa thành công; mở Menu để xem lỗi"];
@@ -962,6 +1069,29 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
             [strongSelf translateChangedText:pending];
         }
     }];
+}
+
+- (void)recordDiagnostic:(NSString *)event {
+    if (event.length == 0) return;
+    if (!NSThread.isMainThread) {
+        __weak typeof(self) weakSelf = self;
+        dispatch_async(dispatch_get_main_queue(), ^{ [weakSelf recordDiagnostic:event]; });
+        return;
+    }
+    static NSISO8601DateFormatter *formatter;
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{ formatter = [[NSISO8601DateFormatter alloc] init]; });
+    NSString *timestamp = [formatter stringFromDate:NSDate.date] ?: @"time-unknown";
+    [self.diagnosticEntries addObject:[NSString stringWithFormat:@"%@ %@", timestamp, event]];
+    if (self.diagnosticEntries.count > 120) {
+        [self.diagnosticEntries removeObjectsInRange:NSMakeRange(0, self.diagnosticEntries.count - 120)];
+    }
+}
+
+- (NSString *)diagnosticLogText {
+    NSArray<NSString *> *entries = [self.diagnosticEntries copy] ?: @[];
+    NSString *body = entries.count > 0 ? [entries componentsJoinedByString:@"\n"] : @"No diagnostic events recorded.";
+    return [NSString stringWithFormat:@"Kyo Game Translator diagnostic log\nAPI keys, OCR text and request bodies are not included.\n%@", body];
 }
 
 - (void)detach {
