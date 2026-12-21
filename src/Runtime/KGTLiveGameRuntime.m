@@ -5,6 +5,7 @@
 #import "../Core/KGTTranslationService.h"
 #import "../Core/KGTTranslationProvider.h"
 #import "../UI/KGTAPIManagerViewController.h"
+#import "../UI/KGTContextPromptViewController.h"
 
 #pragma mark - Editable region frames
 
@@ -668,6 +669,21 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
     }
 }
 
+- (void)presentAIContextEditor {
+    if (!self.rootController) return;
+    UIViewController *presented = self.rootController.presentedViewController;
+    if (presented) {
+        [presented dismissViewControllerAnimated:YES completion:^{ [self presentAIContextEditor]; }];
+        return;
+    }
+
+    KGTContextPromptViewController *editor = [[KGTContextPromptViewController alloc] init];
+    UINavigationController *navigation = [[UINavigationController alloc] initWithRootViewController:editor];
+    navigation.modalPresentationStyle = UIModalPresentationFullScreen;
+    self.rootView.interactiveModalView = navigation.view;
+    [self.rootController presentViewController:navigation animated:YES completion:nil];
+}
+
 - (void)resetRegionFrames {
     self.scanNormalizedRect = CGRectMake(0.12, 0.28, 0.76, 0.18);
     self.translationNormalizedRect = self.scanNormalizedRect;
@@ -702,6 +718,11 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
                                              style:UIAlertActionStyleDefault
                                            handler:^(__unused UIAlertAction *action) {
         [weakSelf openAPIManager];
+    }]];
+    [menu addAction:[UIAlertAction actionWithTitle:@"Ngữ cảnh AI"
+                                             style:UIAlertActionStyleDefault
+                                           handler:^(__unused UIAlertAction *action) {
+        [weakSelf presentAIContextEditor];
     }]];
     [menu addAction:[UIAlertAction actionWithTitle:[NSString stringWithFormat:@"Chế độ dịch · %@", modeName]
                                              style:UIAlertActionStyleDefault
