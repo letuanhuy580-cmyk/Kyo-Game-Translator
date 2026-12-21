@@ -602,9 +602,10 @@ class OfflineTranslationContractTests(unittest.TestCase):
         self.assertNotIn("credentialForIdentifier", offline)
         self.assertNotIn("NSURLRequest", offline)
 
-    def test_missing_apple_language_assets_are_reported_instead_of_using_api(self):
-        self.assertIn("languageAssetsMissing", self.bridge)
-        self.assertIn("gói dịch chưa có trên máy", self.bridge)
+    def test_supported_missing_language_packs_use_system_download_flow(self):
+        self.assertIn("case .installed, .supported", self.bridge)
+        self.assertIn("translationTask(source: source, target: target)", self.bridge)
+        self.assertIn("unsupportedLanguagePair", self.bridge)
         self.assertIn("không tự chuyển sang API", self.manager)
         self.assertIn("activateOfflineTranslation", self.manager)
 
