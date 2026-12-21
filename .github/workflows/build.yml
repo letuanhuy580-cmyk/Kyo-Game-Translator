@@ -34,6 +34,7 @@ jobs:
           set -euo pipefail
           xcrun --sdk macosx clang -fobjc-arc -fblocks -Wall -Wextra \
             tests/native/KGTNativeTests.m \
+            tests/native/KGTOfflineTranslationStub.m \
             src/Providers/KGTHTTPTranslationProvider.m \
             src/APIManager/KGTProviderAccount.m \
             src/APIManager/KGTCredentialVault.m \
