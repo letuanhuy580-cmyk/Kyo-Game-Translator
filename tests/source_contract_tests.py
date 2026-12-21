@@ -397,7 +397,7 @@ class LiveGameRuntimeTests(unittest.TestCase):
         self.assertIn("[host drawViewHierarchyInRect:host.bounds afterScreenUpdates:NO]", self.runtime)
         self.assertIn("cropImage:snapshot toHostRect:sourceRect", self.runtime)
         self.assertIn("recognizeTextInImage:crop", self.runtime)
-        self.assertIn("temporarily during", self.runtime)
+        self.assertIn("hide it briefly during", self.runtime)
         self.assertIn("self.rootView.hidden = YES", self.runtime)
 
     def test_translation_runs_only_when_recognized_text_changes(self):
