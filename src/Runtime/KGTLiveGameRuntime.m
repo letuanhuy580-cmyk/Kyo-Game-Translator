@@ -313,15 +313,25 @@
 
 @interface KGTLiveOverlayRootView : UIView
 @property (nonatomic, weak) UIView *interactiveToolbar;
+@property (nonatomic, weak) UIView *interactiveModalView;
 @end
 
 @implementation KGTLiveOverlayRootView
 
+- (BOOL)isInsideInteractiveModal:(UIView *)view {
+    UIView *modalRoot = self.interactiveModalView;
+    return modalRoot && view && (view == modalRoot || [view isDescendantOfView:modalRoot]);
+}
+
 - (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event {
     UIView *hit = [super hitTest:point withEvent:event];
-    if (hit == self || !hit) return nil;
+    if (!hit || hit == self) return nil;
 
-    // Only toolbar controls receive touches; empty toolbar glass passes through.
+    // A presented settings/API screen owns its entire view hierarchy. This is
+    // important for UITableViewCell and other non-UIControl descendants.
+    if ([self isInsideInteractiveModal:hit]) return hit;
+
+    // Only actual controls inside the toolbar receive touches.
     UIView *cursor = hit;
     while (cursor && cursor != self.interactiveToolbar) {
         if ([cursor isKindOfClass:UIControl.class]) return cursor;
@@ -329,12 +339,27 @@
     }
     if (self.interactiveToolbar && cursor == self.interactiveToolbar) return nil;
 
-    // The scan and translation frames expose only their corner handles.
+    // Frame interiors remain transparent; only the two resize handles are active.
     if ([hit isKindOfClass:KGTResizeHandleView.class]) return hit;
 
-    // The floating reopen bubble is a UIButton outside the toolbar.
+    // Re-open bubble and any standalone Kyo control.
     if ([hit isKindOfClass:UIControl.class]) return hit;
     return nil;
+}
+
+@end
+
+// The overlay is a separate, higher-level UIWindow. Returning nil for empty
+// overlay space is what lets UIKit hit-test the game window underneath it.
+@interface KGTOverlayPassthroughWindow : UIWindow
+@end
+
+@implementation KGTOverlayPassthroughWindow
+
+- (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event {
+    UIView *hit = [super hitTest:point withEvent:event];
+    if (!hit || hit == self.rootViewController.view) return nil;
+    return hit;
 }
 
 @end
@@ -406,10 +431,10 @@
     UIWindow *overlay = nil;
     if (@available(iOS 13.0, *)) {
         if (hostWindow.windowScene) {
-            overlay = [[UIWindow alloc] initWithWindowScene:hostWindow.windowScene];
+            overlay = [[KGTOverlayPassthroughWindow alloc] initWithWindowScene:hostWindow.windowScene];
         }
     }
-    if (!overlay) overlay = [[UIWindow alloc] initWithFrame:hostWindow.bounds];
+    if (!overlay) overlay = [[KGTOverlayPassthroughWindow alloc] initWithFrame:hostWindow.bounds];
 
     self.hostWindow = hostWindow;
     self.overlayWindow = overlay;
@@ -608,8 +633,6 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
 - (void)setLocked:(BOOL)locked {
     _locked = locked;
     // Lock controls frame editing only. It never blocks gameplay touches.
-    self.rootView.touchLocked = NO;
-    self.rootView.lockedTouchRegion = nil;
     self.scanFrame.hidden = locked;
     self.scanFrame.showsEditingChrome = !locked;
     self.translationFrame.showsEditingChrome = !locked;
@@ -628,6 +651,7 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
         [[KGTAPIManagerViewController alloc] initWithStyle:UITableViewStyleInsetGrouped];
     UINavigationController *navigation = [[UINavigationController alloc] initWithRootViewController:manager];
     navigation.modalPresentationStyle = UIModalPresentationFullScreen;
+    self.rootView.interactiveModalView = navigation.view;
     [self.rootController presentViewController:navigation animated:YES completion:nil];
 }
 
@@ -668,7 +692,7 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
     NSString *errorText = self.lastTranslationError.length > 0
         ? [NSString stringWithFormat:@"\n\nLỗi dịch: %@", self.lastTranslationError] : @"";
     NSString *message = [NSString stringWithFormat:
-        @"Quét: %@\nTrạng thái OCR: %@\nChế độ dịch: %@\n\nOCR gần nhất:\n%@\n\nBản dịch gần nhất:\n%@%@",
+        @"Quét: %@\nTrạng thái OCR: %@\nChế độ dịch: %@\n\nVăn bản gần nhất:\n%@\n\nBản dịch gần nhất:\n%@%@",
         scanState, self.ocrStatusText ?: @"Đang chờ", modeName, recognized, translated, errorText];
     UIAlertController *menu = [UIAlertController alertControllerWithTitle:@"KYO GAME TRANSLATOR"
                                                                   message:message
@@ -702,6 +726,7 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
     [menu addAction:[UIAlertAction actionWithTitle:@"Đóng menu" style:UIAlertActionStyleCancel handler:nil]];
     menu.popoverPresentationController.sourceView = self.menuButton;
     menu.popoverPresentationController.sourceRect = self.menuButton.bounds;
+    self.rootView.interactiveModalView = menu.view;
     [self.rootController presentViewController:menu animated:YES completion:nil];
 }
 
@@ -747,6 +772,7 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
     [picker addAction:[UIAlertAction actionWithTitle:@"Huỷ" style:UIAlertActionStyleCancel handler:nil]];
     picker.popoverPresentationController.sourceView = self.menuButton;
     picker.popoverPresentationController.sourceRect = self.menuButton.bounds;
+    self.rootView.interactiveModalView = picker.view;
     [self.rootController presentViewController:picker animated:YES completion:nil];
 }
 
