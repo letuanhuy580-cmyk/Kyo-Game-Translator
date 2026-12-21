@@ -18,7 +18,7 @@ void KGTOfflineTranslate(
     const char * _Nonnull targetLanguage,
     uintptr_t context,
     KGTOfflineTranslationCompletion _Nonnull completion
-);
+) __attribute__((weak_import));
 
 #ifdef __cplusplus
 }
