@@ -408,7 +408,7 @@ class LiveGameRuntimeTests(unittest.TestCase):
         self.assertIn('action:@selector(openMainMenu)', self.runtime)
         self.assertIn('KGTAPIManagerViewController', self.runtime)
         self.assertIn('setOCRStatus:', self.runtime)
-        self.assertIn('recognizedText:text', self.runtime)
+        self.assertIn('recognizedText:(NSString *)text', self.runtime)
         self.assertIn('@"Menu"', self.runtime)
         self.assertIn('Dịch vụ / API và Model', self.runtime)
         self.assertIn('Văn bản gần nhất', self.runtime)
