@@ -6,6 +6,7 @@
 #import "../Core/KGTTranslationProvider.h"
 #import "../UI/KGTAPIManagerViewController.h"
 #import "../UI/KGTContextPromptViewController.h"
+#import "../UI/KGTGameMenuViewController.h"
 
 #pragma mark - Editable region frames
 
@@ -690,65 +691,58 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
     [self updateFrameLayout];
 }
 
+- (void)dismissCurrentMenuAndPerform:(dispatch_block_t)action {
+    UIViewController *presented = self.rootController.presentedViewController;
+    if (presented) {
+        [presented dismissViewControllerAnimated:YES completion:^{
+            if (action) action();
+        }];
+    } else if (action) {
+        action();
+    }
+}
+
 - (void)openMainMenu {
     if (!NSThread.isMainThread) {
         dispatch_async(dispatch_get_main_queue(), ^{ [self openMainMenu]; });
         return;
     }
-    NSString *scanState = self.scanning ? @"Đang bật" : @"Đang tạm dừng";
     NSString *recognized = self.lastRecognizedText.length > 0
-        ? self.lastRecognizedText
-        : @"Chưa nhận được chữ trong vùng quét.";
+        ? self.lastRecognizedText : @"Chưa nhận được chữ trong vùng quét.";
     NSString *translated = self.lastTranslationText.length > 0
         ? self.lastTranslationText : @"Chưa có bản dịch.";
     NSString *modeName = self.translationMode == KGTTranslationModeAIContext
         ? @"AI ngữ cảnh" : (self.translationMode == KGTTranslationModeHybrid ? @"Kết hợp" : @"Dịch nhanh");
-    if (recognized.length > 320) recognized = [[recognized substringToIndex:320] stringByAppendingString:@"…"];
-    if (translated.length > 220) translated = [[translated substringToIndex:220] stringByAppendingString:@"…"];
-    NSString *errorText = self.lastTranslationError.length > 0
-        ? [NSString stringWithFormat:@"\n\nLỗi dịch: %@", self.lastTranslationError] : @"";
-    NSString *message = [NSString stringWithFormat:
-        @"Quét: %@\nTrạng thái OCR: %@\nChế độ dịch: %@\n\nVăn bản gần nhất:\n%@\n\nBản dịch gần nhất:\n%@%@",
-        scanState, self.ocrStatusText ?: @"Đang chờ", modeName, recognized, translated, errorText];
-    UIAlertController *menu = [UIAlertController alertControllerWithTitle:@"KYO GAME TRANSLATOR"
-                                                                  message:message
-                                                           preferredStyle:UIAlertControllerStyleActionSheet];
+
+    KGTGameMenuViewController *menu = [[KGTGameMenuViewController alloc]
+        initWithScanState:self.scanning ? @"Đang bật" : @"Đang tạm dừng"
+        ocrStatus:self.ocrStatusText ?: @"Đang chờ"
+        recognizedText:recognized
+        translatedText:translated
+        translationErrorText:self.lastTranslationError ?: @""
+        translationMode:modeName
+        isScanning:self.scanning];
+
     __weak typeof(self) weakSelf = self;
-    [menu addAction:[UIAlertAction actionWithTitle:@"Dịch vụ / API và Model"
-                                             style:UIAlertActionStyleDefault
-                                           handler:^(__unused UIAlertAction *action) {
-        [weakSelf openAPIManager];
-    }]];
-    [menu addAction:[UIAlertAction actionWithTitle:@"Ngữ cảnh AI"
-                                             style:UIAlertActionStyleDefault
-                                           handler:^(__unused UIAlertAction *action) {
-        [weakSelf presentAIContextEditor];
-    }]];
-    [menu addAction:[UIAlertAction actionWithTitle:[NSString stringWithFormat:@"Chế độ dịch · %@", modeName]
-                                             style:UIAlertActionStyleDefault
-                                           handler:^(__unused UIAlertAction *action) {
-        [weakSelf showTranslationModePicker];
-    }]];
-    [menu addAction:[UIAlertAction actionWithTitle:self.scanning ? @"Tạm dừng quét" : @"Tiếp tục quét"
-                                             style:UIAlertActionStyleDefault
-                                           handler:^(__unused UIAlertAction *action) {
-        [weakSelf toggleScanning];
-    }]];
-    [menu addAction:[UIAlertAction actionWithTitle:@"Quét lại ngay"
-                                             style:UIAlertActionStyleDefault
-                                           handler:^(__unused UIAlertAction *action) {
-        [weakSelf captureAndRecognize];
-    }]];
-    [menu addAction:[UIAlertAction actionWithTitle:@"Đặt lại vị trí hai khung"
-                                             style:UIAlertActionStyleDefault
-                                           handler:^(__unused UIAlertAction *action) {
-        [weakSelf resetRegionFrames];
-    }]];
-    [menu addAction:[UIAlertAction actionWithTitle:@"Đóng menu" style:UIAlertActionStyleCancel handler:nil]];
-    menu.popoverPresentationController.sourceView = self.menuButton;
-    menu.popoverPresentationController.sourceRect = self.menuButton.bounds;
-    self.rootView.interactiveModalView = menu.view;
-    [self.rootController presentViewController:menu animated:YES completion:nil];
+    menu.openAPIHandler = ^{ [weakSelf openAPIManager]; };
+    menu.openAIContextHandler = ^{ [weakSelf presentAIContextEditor]; };
+    menu.toggleScanningHandler = ^{
+        [weakSelf dismissCurrentMenuAndPerform:^{ [weakSelf toggleScanning]; }];
+    };
+    menu.rescanHandler = ^{
+        [weakSelf dismissCurrentMenuAndPerform:^{ [weakSelf captureAndRecognize]; }];
+    };
+    menu.resetFramesHandler = ^{
+        [weakSelf dismissCurrentMenuAndPerform:^{ [weakSelf resetRegionFrames]; }];
+    };
+    menu.chooseModeHandler = ^{
+        [weakSelf dismissCurrentMenuAndPerform:^{ [weakSelf showTranslationModePicker]; }];
+    };
+
+    UINavigationController *navigation = [[UINavigationController alloc] initWithRootViewController:menu];
+    navigation.modalPresentationStyle = UIModalPresentationFullScreen;
+    self.rootView.interactiveModalView = navigation.view;
+    [self.rootController presentViewController:navigation animated:YES completion:nil];
 }
 
 - (void)unlockFromBubble {
