@@ -313,6 +313,17 @@ class DemoHostTests(unittest.TestCase):
         self.assertIn("Bản demo chỉ hiển thị bảng dịch nổi bên trong chính ứng dụng", self.translator)
         self.assertIn("attachToHostWindow:(UIWindow *)hostWindow", source("src/Presentation/KGTOverlayCoordinator.h"))
 
+    def test_api_manager_has_a_close_control_for_modal_and_pushed_screens(self):
+        self.assertIn('initWithTitle:@"Đóng"', self.manager)
+        self.assertIn("closeManager", self.manager)
+        self.assertIn("popViewControllerAnimated:YES", self.manager)
+        self.assertIn("dismissViewControllerAnimated:YES", self.manager)
+
+    def test_editing_an_old_account_restores_a_missing_quick_profile(self):
+        self.assertIn("hasEnabledQuickProfile", self.manager)
+        self.assertIn("if (!hasEnabledQuickProfile)", self.manager)
+        self.assertIn('suffix:@"quick"', self.manager)
+
     def test_api_key_setup_is_guided_and_quick_profile_is_automatic(self):
         self.assertIn("SFSafariViewController", self.manager)
         self.assertIn("https://platform.openai.com/api-keys", self.manager)
@@ -428,13 +439,28 @@ class LiveGameRuntimeTests(unittest.TestCase):
 
     def test_overlay_window_passes_empty_touches_to_game(self):
         self.assertIn('KGTOverlayPassthroughWindow', self.runtime)
-        self.assertIn('if (!hit || hit == self.rootViewController.view) return nil;', self.runtime)
+        self.assertIn('if (!hit || hit == root || (root && ![hit isDescendantOfView:root])) return nil;', self.runtime)
         self.assertIn('interactiveModalView', self.runtime)
+        self.assertIn('KGTMoveHandleView', self.runtime)
 
     def test_modal_api_manager_accepts_table_rows_and_non_control_touches(self):
         self.assertIn('isInsideInteractiveModal:', self.runtime)
         self.assertIn('view == modalRoot || [view isDescendantOfView:modalRoot]', self.runtime)
         self.assertIn('self.rootView.interactiveModalView = navigation.view', self.runtime)
+
+    def test_frames_have_hold_to_move_grips_in_addition_to_corner_resize(self):
+        self.assertIn("KGTMoveHandleView", self.runtime)
+        self.assertIn("installMoveGestureOnHandle:", self.runtime)
+        self.assertIn("minimumPressDuration = 0.22", self.runtime)
+        self.assertIn("handleFrameMove:", self.runtime)
+        self.assertIn("self.moveHandle.hidden = !value", self.runtime)
+
+    def test_runtime_exports_privacy_safe_diagnostic_log(self):
+        self.assertIn("diagnosticLogText", self.runtime)
+        self.assertIn("API keys, OCR text and request bodies are not included", self.runtime)
+        self.assertIn("diagnosticsTextHandler", self.menu)
+        self.assertIn("exportDiagnostics", self.menu)
+        self.assertIn("UIPasteboard.generalPasteboard.string", self.menu)
 
     def test_runtime_does_not_use_private_capture_or_process_memory_apis(self):
         for forbidden in ("RPScreenRecorder", "CGWindowListCreateImage", "task_for_pid",
@@ -464,6 +490,11 @@ class ContextAndModelSelectionTests(unittest.TestCase):
         self.assertIn("KGTContextPromptViewController", self.runtime)
         self.assertIn("KGTGameAIContextPrompt", self.context_ui)
         self.assertIn("NSUserDefaults", self.context_ui)
+
+    def test_ai_context_mode_falls_back_to_active_quick_profile(self):
+        service = source("src/Core/KGTTranslationService.m")
+        self.assertIn("AI Context is an enhancement", service)
+        self.assertIn("activeProfileForRole:KGTConnectionProfileRoleQuick", service)
 
     def test_custom_game_context_is_used_only_for_ai_modes(self):
         self.assertIn("KGTGameAIContextPromptKey", self.provider)
@@ -505,7 +536,8 @@ class DedicatedGameMenuTests(unittest.TestCase):
 
     def test_menu_contains_required_controls(self):
         for item in ("Dịch vụ / API và Model", "Ngữ cảnh AI", "Tạm dừng quét",
-                     "Tiếp tục quét", "Quét lại ngay", "Đặt lại hai vùng", "Chế độ dịch"):
+                     "Tiếp tục quét", "Quét lại ngay", "Đặt lại hai vùng", "Chế độ dịch",
+                     "Sao chép log chẩn đoán"):
             with self.subTest(item=item):
                 self.assertIn(item, self.menu_m)
 
