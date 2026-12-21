@@ -1,9 +1,6 @@
 name: Theos Build
 
 on:
-  push:
-    branches:
-      - dev/theos-scaffold
   workflow_dispatch:
 
 permissions:
