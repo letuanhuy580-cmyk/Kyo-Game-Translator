@@ -148,6 +148,32 @@
     ]];
 }
 
+- (void)updateLiveStateWithScanState:(NSString *)scanState
+                              ocrStatus:(NSString *)ocrStatus
+                         recognizedText:(NSString *)recognizedText
+                          translatedText:(NSString *)translatedText
+                    translationErrorText:(NSString *)translationErrorText
+                        translationMode:(NSString *)translationMode
+                            isScanning:(BOOL)isScanning {
+    self.scanStateText = [scanState copy] ?: @"Đang chờ";
+    self.ocrStatusText = [ocrStatus copy] ?: @"Đang chờ";
+    self.recognizedText = [recognizedText copy] ?: @"Chưa nhận được chữ.";
+    self.translatedText = [translatedText copy] ?: @"Chưa có bản dịch.";
+    self.translationErrorText = [translationErrorText copy] ?: @"";
+    self.translationModeText = [translationMode copy] ?: @"Dịch nhanh";
+    self.isScanning = isScanning;
+
+    self.scanStateLabel.text = self.scanStateText;
+    self.ocrStatusLabel.text = self.ocrStatusText;
+    self.recognizedLabel.text = self.recognizedText;
+    self.translatedLabel.text = self.translatedText;
+    self.errorLabel.text = self.translationErrorText;
+    self.errorLabel.hidden = self.translationErrorText.length == 0;
+    self.modeLabel.text = [NSString stringWithFormat:@"Chế độ dịch: %@", self.translationModeText];
+    [self.scanToggleButton setTitle:[NSString stringWithFormat:@"%@\nBật hoặc tạm dừng OCR trong vùng đã chọn",
+        self.isScanning ? @"Tạm dừng quét" : @"Tiếp tục quét"] forState:UIControlStateNormal];
+}
+
 - (UILabel *)labelWithText:(NSString *)text size:(CGFloat)size weight:(UIFontWeight)weight color:(UIColor *)color {
     UILabel *label = [[UILabel alloc] initWithFrame:CGRectZero];
     label.translatesAutoresizingMaskIntoConstraints = NO;
@@ -172,17 +198,34 @@
     UIButton *button = [UIButton buttonWithType:UIButtonTypeSystem];
     button.translatesAutoresizingMaskIntoConstraints = NO;
     button.contentHorizontalAlignment = UIControlContentHorizontalAlignmentLeft;
-    button.backgroundColor = [UIColor colorWithWhite:1 alpha:0.06];
-    button.layer.cornerRadius = 12.0;
+    button.backgroundColor = [UIColor colorWithWhite:1 alpha:0.055];
+    button.layer.cornerRadius = 14.0;
     button.layer.borderWidth = 1.0;
-    button.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.08].CGColor;
-    button.titleLabel.numberOfLines = 0;
-    button.titleLabel.font = [UIFont systemFontOfSize:14 weight:UIFontWeightSemibold];
-    [button setTitle:[NSString stringWithFormat:@"%@\n%@", title, subtitle] forState:UIControlStateNormal];
-    [button setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];
-    button.titleEdgeInsets = UIEdgeInsetsMake(10, 14, 10, 14);
+    button.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.09].CGColor;
+
+    UILabel *titleLabel = [self labelWithText:title size:14 weight:UIFontWeightSemibold color:UIColor.whiteColor];
+    UILabel *subtitleLabel = [self labelWithText:subtitle size:11.5 weight:UIFontWeightRegular color:[UIColor colorWithWhite:1 alpha:0.55]];
+    subtitleLabel.numberOfLines = 2;
+    UIStackView *labels = [[UIStackView alloc] initWithArrangedSubviews:@[titleLabel, subtitleLabel]];
+    labels.translatesAutoresizingMaskIntoConstraints = NO;
+    labels.axis = UILayoutConstraintAxisVertical;
+    labels.spacing = 4.0;
+    [button addSubview:labels];
+
+    UILabel *chevron = [self labelWithText:@"›" size:25 weight:UIFontWeightLight color:[UIColor colorWithWhite:1 alpha:0.52]];
+    chevron.textAlignment = NSTextAlignmentCenter;
+    [button addSubview:chevron];
+
+    [NSLayoutConstraint activateConstraints:@[
+        [labels.leadingAnchor constraintEqualToAnchor:button.leadingAnchor constant:14.0],
+        [labels.trailingAnchor constraintEqualToAnchor:chevron.leadingAnchor constant:-10.0],
+        [labels.centerYAnchor constraintEqualToAnchor:button.centerYAnchor],
+        [chevron.trailingAnchor constraintEqualToAnchor:button.trailingAnchor constant:-13.0],
+        [chevron.centerYAnchor constraintEqualToAnchor:button.centerYAnchor],
+        [chevron.widthAnchor constraintEqualToConstant:18.0],
+        [button.heightAnchor constraintGreaterThanOrEqualToConstant:64.0]
+    ]];
     button.accessibilityLabel = [NSString stringWithFormat:@"%@. %@", title, subtitle];
-    [button.heightAnchor constraintGreaterThanOrEqualToConstant:58.0].active = YES;
     [button addTarget:self action:selector forControlEvents:UIControlEventTouchUpInside];
     return button;
 }
