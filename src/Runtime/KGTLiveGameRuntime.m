@@ -945,7 +945,7 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
         UIApplication.sharedApplication.applicationState != UIApplicationStateActive) return;
     [self updateOCRStatus:@"Đang quét vùng đã chọn…"];
 
-    // Snapshot the original game window, not the higher-level overlay window.
+    // Snapshot the original game scene, excluding Kyo's in-window overlay.
     // This prevents the translated text from being fed back into the OCR loop.
     UIImage *snapshot = [self snapshotOfHostWindow];
     if (!snapshot) {
