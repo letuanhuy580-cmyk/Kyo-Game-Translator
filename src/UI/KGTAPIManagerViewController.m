@@ -227,7 +227,7 @@ static NSString * const KGTOfflineModelIdentifier = @"apple-translation-local";
 
 - (void)addProviderAccount {
     UIAlertController *picker = [UIAlertController alertControllerWithTitle:@"Chọn dịch vụ dịch"
-                                                                     message:@"Chọn nơi anh có API key."
+                                                                     message:@"Chọn dịch vụ API hoặc dịch miễn phí ngay trên thiết bị."
                                                               preferredStyle:UIAlertControllerStyleActionSheet];
     for (NSDictionary *descriptor in self.providerDescriptors) {
         NSString *identifier = descriptor[@"identifier"];
@@ -717,9 +717,12 @@ static NSString * const KGTOfflineModelIdentifier = @"apple-translation-local";
             return;
         }
 
+        NSString *progressMessage = isOffline
+            ? @"Đang dịch thử bằng Apple Translation trên thiết bị…"
+            : @"Đang gửi yêu cầu thử tới nhà cung cấp…";
         UIAlertController *progress = [UIAlertController
             alertControllerWithTitle:@"Đang kiểm tra"
-            message:@"Đang gửi yêu cầu thử tới nhà cung cấp…"
+            message:progressMessage
             preferredStyle:UIAlertControllerStyleAlert];
 
         [self presentViewController:progress animated:YES completion:^{
@@ -762,9 +765,13 @@ static NSString * const KGTOfflineModelIdentifier = @"apple-translation-local";
 }
 
 - (void)confirmDeleteAccount:(KGTProviderAccount *)account {
+    BOOL isOffline = [account.providerIdentifier isEqualToString:KGTProviderOffline];
+    NSString *deleteMessage = isOffline
+        ? @"Các cấu hình Dịch nhanh/AI ngữ cảnh dùng bộ dịch cục bộ này cũng sẽ bị xoá."
+        : @"Các cấu hình dùng API key này cũng sẽ bị xoá. API key sẽ được xoá khỏi Keychain.";
     UIAlertController *confirmation = [UIAlertController
         alertControllerWithTitle:@"Xoá kết nối?"
-        message:@"Các cấu hình dùng API key này cũng sẽ bị xoá. API key sẽ được xoá khỏi Keychain."
+        message:deleteMessage
         preferredStyle:UIAlertControllerStyleAlert];
 
     [confirmation addAction:[UIAlertAction actionWithTitle:@"Xoá"
