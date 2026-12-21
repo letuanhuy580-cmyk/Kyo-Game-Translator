@@ -351,6 +351,13 @@ static KGTMoveHandleView *KGTCreateMoveHandleView(void) {
 @interface KGTLiveOverlayRootView : UIView
 @property (nonatomic, weak) UIView *interactiveToolbar;
 @property (nonatomic, weak) UIView *interactiveModalView;
+@property (nonatomic, copy) void (^touchDiagnosticHandler)(NSString *entry);
+@property (nonatomic) NSTimeInterval lastTouchDiagnosticTimestamp;
+@property (nonatomic) NSUInteger touchDiagnosticCount;
+- (void)recordTouchDecision:(NSString *)decision
+                  candidate:(nullable UIView *)candidate
+                      point:(CGPoint)point
+                      event:(nullable UIEvent *)event;
 @end
 
 @implementation KGTLiveOverlayRootView
@@ -360,28 +367,65 @@ static KGTMoveHandleView *KGTCreateMoveHandleView(void) {
     return modalRoot && view && (view == modalRoot || [view isDescendantOfView:modalRoot]);
 }
 
+- (void)recordTouchDecision:(NSString *)decision
+                  candidate:(UIView *)candidate
+                      point:(CGPoint)point
+                      event:(UIEvent *)event {
+    if (!event || event.type != UIEventTypeTouches || !self.touchDiagnosticHandler) return;
+
+    NSTimeInterval now = NSProcessInfo.processInfo.systemUptime;
+    if (self.touchDiagnosticCount >= 40 || now - self.lastTouchDiagnosticTimestamp < 0.25) return;
+
+    self.lastTouchDiagnosticTimestamp = now;
+    self.touchDiagnosticCount += 1;
+    NSString *candidateName = candidate ? NSStringFromClass(candidate.class) : @"none";
+    self.touchDiagnosticHandler([NSString stringWithFormat:
+        @"overlay.touch.%@ candidate=%@ x=%.0f y=%.0f",
+        decision, candidateName, point.x, point.y]);
+}
+
 - (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event {
     UIView *hit = [super hitTest:point withEvent:event];
-    if (!hit || hit == self) return nil;
+    if (!hit || hit == self) {
+        [self recordTouchDecision:@"pass-through" candidate:hit point:point event:event];
+        return nil;
+    }
 
     // A presented settings/API screen owns its entire view hierarchy. This is
     // important for UITableViewCell and other non-UIControl descendants.
-    if ([self isInsideInteractiveModal:hit]) return hit;
+    if ([self isInsideInteractiveModal:hit]) {
+        [self recordTouchDecision:@"intercept-modal" candidate:hit point:point event:event];
+        return hit;
+    }
 
     // Only actual controls inside the toolbar receive touches.
     UIView *cursor = hit;
     while (cursor && cursor != self.interactiveToolbar) {
-        if ([cursor isKindOfClass:UIControl.class]) return cursor;
+        if ([cursor isKindOfClass:UIControl.class]) {
+            [self recordTouchDecision:@"intercept-control" candidate:cursor point:point event:event];
+            return cursor;
+        }
         cursor = cursor.superview;
     }
-    if (self.interactiveToolbar && cursor == self.interactiveToolbar) return nil;
+    if (self.interactiveToolbar && cursor == self.interactiveToolbar) {
+        [self recordTouchDecision:@"pass-through-toolbar-background" candidate:hit point:point event:event];
+        return nil;
+    }
 
     // Frame interiors remain transparent; only the two resize handles are active.
     if ([hit isKindOfClass:KGTResizeHandleView.class] ||
-        [hit isKindOfClass:KGTMoveHandleView.class]) return hit;
+        [hit isKindOfClass:KGTMoveHandleView.class]) {
+        [self recordTouchDecision:@"intercept-frame-handle" candidate:hit point:point event:event];
+        return hit;
+    }
 
     // Re-open bubble and any standalone Kyo control.
-    if ([hit isKindOfClass:UIControl.class]) return hit;
+    if ([hit isKindOfClass:UIControl.class]) {
+        [self recordTouchDecision:@"intercept-control" candidate:hit point:point event:event];
+        return hit;
+    }
+
+    [self recordTouchDecision:@"pass-through-overlay-view" candidate:hit point:point event:event];
     return nil;
 }
 
@@ -480,6 +524,9 @@ static KGTMoveHandleView *KGTCreateMoveHandleView(void) {
     rootController.view = self.rootView;
 
     __weak typeof(self) weakRuntime = self;
+    self.rootView.touchDiagnosticHandler = ^(NSString *entry) {
+        [weakRuntime recordDiagnostic:entry];
+    };
     rootController.layoutHandler = ^(__unused CGSize size) {
         KGTLiveGameRuntime *runtime = weakRuntime;
         if (!runtime || !runtime.hostWindow || !runtime.rootView) return;
@@ -1079,7 +1126,7 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
 - (NSString *)diagnosticLogText {
     NSArray<NSString *> *entries = [self.diagnosticEntries copy] ?: @[];
     NSString *body = entries.count > 0 ? [entries componentsJoinedByString:@"\n"] : @"No diagnostic events recorded.";
-    return [NSString stringWithFormat:@"Kyo Game Translator diagnostic log\nAPI keys, OCR text and request bodies are not included.\n%@", body];
+    return [NSString stringWithFormat:@"Kyo Game Translator diagnostic log\nAPI keys, OCR text and request bodies are not included. Touch log records only hit-test decision, view class and coordinates.\n%@", body];
 }
 
 - (void)detach {
@@ -1093,6 +1140,7 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
     }
     self.rootView.interactiveToolbar = nil;
     self.rootView.interactiveModalView = nil;
+    self.rootView.touchDiagnosticHandler = nil;
     self.rootView = nil;
     self.scanFrame = nil;
     self.translationFrame = nil;
