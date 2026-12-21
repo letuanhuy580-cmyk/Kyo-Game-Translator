@@ -367,6 +367,78 @@ static KGTMoveHandleView *KGTCreateMoveHandleView(void) {
     return modalRoot && view && (view == modalRoot || [view isDescendantOfView:modalRoot]);
 }
 
+// Return only real Kyo interaction targets. Decorative frame interiors,
+// blur surfaces and the toolbar background must not make this full-screen
+// overlay participate in UIKit hit-testing.
+- (UIView *)interactiveTargetAtPoint:(CGPoint)point inView:(UIView *)view event:(UIEvent *)event {
+    if (!view || view.hidden || view.alpha <= 0.01 || !view.userInteractionEnabled) return nil;
+
+    CGPoint localPoint = [view convertPoint:point fromView:self];
+    if (![view pointInside:localPoint withEvent:event]) return nil;
+
+    if ([self isInsideInteractiveModal:view]) return view;
+
+    if ([view isKindOfClass:UIControl.class]) {
+        UIControl *control = (UIControl *)view;
+        return control.enabled ? view : nil;
+    }
+
+    if ([view isKindOfClass:KGTResizeHandleView.class] ||
+        [view isKindOfClass:KGTMoveHandleView.class]) {
+        return view;
+    }
+
+    for (UIView *child in [view.subviews reverseObjectEnumerator]) {
+        UIView *target = [self interactiveTargetAtPoint:point inView:child event:event];
+        if (target) return target;
+    }
+    return nil;
+}
+
+// UIKit asks pointInside before descending into a subview. Returning NO for
+// all non-control areas prevents this full-screen overlay from entering the
+// hit-test chain at all, so the game sibling below is considered immediately.
+- (BOOL)pointInside:(CGPoint)point withEvent:(UIEvent *)event {
+    if (![super pointInside:point withEvent:event]) return NO;
+
+    UIView *target = nil;
+    for (UIView *child in [self.subviews reverseObjectEnumerator]) {
+        target = [self interactiveTargetAtPoint:point inView:child event:event];
+        if (target) break;
+    }
+
+    BOOL acceptsTouch = target != nil;
+    [self recordTouchDecision:acceptsTouch ? @"point-inside-interactive" : @"point-outside-pass-through"
+                    candidate:target
+                        point:point
+                        event:event];
+    return acceptsTouch;
+}
+
+- (NSString *)diagnosticChainForView:(UIView *)view {
+    if (!view) return @"none";
+    NSMutableArray<NSString *> *parts = [NSMutableArray array];
+    UIView *cursor = view;
+    while (cursor && parts.count < 9) {
+        NSString *name = NSStringFromClass(cursor.class);
+        NSMutableArray<NSString *> *recognizers = [NSMutableArray array];
+        for (UIGestureRecognizer *recognizer in cursor.gestureRecognizers) {
+            [recognizers addObject:[NSString stringWithFormat:@"%@:c%d,d%d,s%ld",
+                NSStringFromClass(recognizer.class),
+                recognizer.cancelsTouchesInView ? 1 : 0,
+                recognizer.delaysTouchesBegan ? 1 : 0,
+                (long)recognizer.state]];
+        }
+        if (recognizers.count > 0) {
+            name = [NSString stringWithFormat:@"%@{%@}", name,
+                [recognizers componentsJoinedByString:@","]];
+        }
+        [parts addObject:name];
+        cursor = cursor.superview;
+    }
+    return [parts componentsJoinedByString:@"<"];
+}
+
 - (void)recordTouchDecision:(NSString *)decision
                   candidate:(UIView *)candidate
                       point:(CGPoint)point
@@ -379,9 +451,15 @@ static KGTMoveHandleView *KGTCreateMoveHandleView(void) {
     self.lastTouchDiagnosticTimestamp = now;
     self.touchDiagnosticCount += 1;
     NSString *candidateName = candidate ? NSStringFromClass(candidate.class) : @"none";
+    NSString *candidateChain = [self diagnosticChainForView:candidate];
+    NSString *rootChain = [self diagnosticChainForView:self];
+    UIWindow *window = self.window;
     self.touchDiagnosticHandler([NSString stringWithFormat:
-        @"overlay.touch.%@ candidate=%@ x=%.0f y=%.0f",
-        decision, candidateName, point.x, point.y]);
+        @"overlay.touch.%@ candidate=%@ chain=%@ rootChain=%@ window=%@ level=%.0f key=%d x=%.0f y=%.0f",
+        decision, candidateName, candidateChain, rootChain,
+        window ? NSStringFromClass(window.class) : @"none",
+        window ? window.windowLevel : 0.0,
+        window.isKeyWindow ? 1 : 0, point.x, point.y]);
 }
 
 - (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event {
@@ -520,6 +598,7 @@ static KGTMoveHandleView *KGTCreateMoveHandleView(void) {
     self.rootView.backgroundColor = UIColor.clearColor;
     self.rootView.opaque = NO;
     self.rootView.userInteractionEnabled = YES;
+    self.rootView.multipleTouchEnabled = YES;
     self.rootView.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     rootController.view = self.rootView;
 
@@ -543,10 +622,21 @@ static KGTMoveHandleView *KGTCreateMoveHandleView(void) {
     [parentView addSubview:rootController.view];
     [rootController didMoveToParentViewController:parentController];
 
+    [self recordDiagnostic:[NSString stringWithFormat:
+        @"overlay.attach.hierarchy window=%@ level=%.0f key=%d parent=%@ parentWindowMatch=%d rootWindowMatch=%d parentBounds=%.0fx%.0f rootFrame=%.0fx%.0f childAttached=%d",
+        NSStringFromClass(hostWindow.class), hostWindow.windowLevel,
+        hostWindow.isKeyWindow ? 1 : 0,
+        NSStringFromClass(parentView.class),
+        parentView.window == hostWindow ? 1 : 0,
+        self.rootView.window == hostWindow ? 1 : 0,
+        parentView.bounds.size.width, parentView.bounds.size.height,
+        self.rootView.frame.size.width, self.rootView.frame.size.height,
+        rootController.parentViewController == parentController ? 1 : 0]];
+
     [self buildOverlay];
     [self updateFrameLayout];
     [self setLocked:NO];
-    [self recordDiagnostic:@"overlay.attach.success interaction=same-window-passthrough"];
+    [self recordDiagnostic:@"overlay.attach.success routing=same-window pointInside=interactive-only"];
     [self startCaptureTimer];
     return YES;
 }
