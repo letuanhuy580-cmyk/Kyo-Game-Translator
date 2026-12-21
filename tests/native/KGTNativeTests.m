@@ -91,11 +91,13 @@ static NSString *CallProvider(KGTHTTPTranslationProvider *provider,NSError **out
     if(outError)*outError=failure;return result;
 }
 static void TestOpenAI(void) {
-    [KGTMockURLProtocol setStatus:200 json:@{@"choices":@[@{@"message":@{@"content":@"Xin chào"}}]}];
+    [KGTMockURLProtocol setStatus:200 json:@{@"output":@[@{@"type":@"message",@"content":@[@{@"type":@"output_text",@"text":@"Xin chào"}]}]}];
     NSError *error=nil;NSString *result=CallProvider(MakeProvider(@"openai",@"test-model",nil),&error);
     NSCAssert([result isEqualToString:@"Xin chào"]&&!error,@"OpenAI parser failed");
     NSCAssert([[KGTMockURLProtocol.lastRequest valueForHTTPHeaderField:@"Authorization"] isEqualToString:@"Bearer unit-test-key"],@"OpenAI auth header wrong");
     NSCAssert([LastBody()[@"model"] isEqualToString:@"test-model"],@"OpenAI model missing");
+    NSCAssert([LastBody()[@"input"] isKindOfClass:NSString.class],@"OpenAI Responses input missing");
+    NSCAssert([KGTMockURLProtocol.lastRequest.URL.path isEqualToString:@"/v1/responses"],@"OpenAI must use the Responses API endpoint");
     NSCAssert([KGTMockURLProtocol.lastRequest.URL.scheme isEqualToString:@"https"],@"Provider must use HTTPS");
 }
 static void TestGemini(void) {
