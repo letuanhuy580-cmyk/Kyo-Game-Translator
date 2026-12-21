@@ -375,8 +375,9 @@ class LiveGameRuntimeTests(unittest.TestCase):
         self.assertIn("KGTLiveTranslationFrameView", self.runtime)
         self.assertIn("scanNormalizedRect", self.runtime)
         self.assertIn("translationNormalizedRect", self.runtime)
-        self.assertIn("handleRegionPan:", self.runtime)
-        self.assertIn("handleRegionPinch:", self.runtime)
+        self.assertIn("topLeftHandle", self.runtime)
+        self.assertIn("bottomRightHandle", self.runtime)
+        self.assertIn("handleCornerResize:", self.runtime)
 
     def test_capture_uses_original_host_window_and_crops_scan_region(self):
         self.assertIn("[host drawViewHierarchyInRect:host.bounds afterScreenUpdates:NO]", self.runtime)
@@ -390,20 +391,20 @@ class LiveGameRuntimeTests(unittest.TestCase):
         self.assertIn('targetLanguage:@"vi"', self.runtime)
         self.assertIn("KGTTranslationModeQuick", self.runtime)
 
-    def test_touch_lock_blocks_only_translated_region_and_has_unlock_control(self):
-        self.assertIn("CGRectContainsPoint(self.lockedTouchRegion.frame, point)", self.runtime)
-        self.assertIn("return self.lockedTouchRegion", self.runtime)
+    def test_lock_only_hides_editing_handles_and_toolbar(self):
         self.assertIn("unlockFromBubble", self.runtime)
         self.assertIn("self.scanFrame.hidden = locked", self.runtime)
         self.assertIn("self.toolbar.hidden = locked", self.runtime)
+        self.assertNotIn("lockedTouchRegion", self.runtime)
+        self.assertNotIn("touchLocked", self.runtime)
 
-    def test_speech_and_glass_controls_are_available(self):
-        self.assertIn("AVSpeechSynthesizer", self.runtime)
-        self.assertIn('voiceWithLanguage:@"vi-VN"', self.runtime)
+    def test_speech_is_not_enabled_and_glass_control_remains_available(self):
+        self.assertNotIn("AVSpeechSynthesizer", self.runtime)
+        self.assertNotIn("voiceWithLanguage", self.runtime)
         self.assertIn("setGlassLevel:", self.runtime)
         self.assertIn("UIBlurEffectStyleSystemChromeMaterialDark", self.runtime)
 
-    def test_overlay_exposes_menu_api_manager_and_live_ocr_diagnostics(self):
+    def test_overlay_exposes_menu_api_manager_and_menu_only_ocr_diagnostics(self):
         self.assertIn('action:@selector(openMainMenu)', self.runtime)
         self.assertIn('KGTAPIManagerViewController', self.runtime)
         self.assertIn('setOCRStatus:', self.runtime)
@@ -411,6 +412,7 @@ class LiveGameRuntimeTests(unittest.TestCase):
         self.assertIn('@"Menu"', self.runtime)
         self.assertIn('Dịch vụ / API và Model', self.runtime)
         self.assertIn('Văn bản gần nhất', self.runtime)
+        self.assertIn('OCR diagnostics belong in the Menu', self.runtime)
         self.assertIn('Quét lại ngay', self.runtime)
 
     def test_overlay_root_controller_follows_host_orientation(self):
@@ -420,6 +422,16 @@ class LiveGameRuntimeTests(unittest.TestCase):
         self.assertIn('preferredInterfaceOrientationForPresentation', self.runtime)
         self.assertIn('layoutHandler(self.view.bounds.size)', self.runtime)
         self.assertIn('runtime.overlayWindow.frame = hostBounds', self.runtime)
+
+    def test_overlay_window_passes_empty_touches_to_game(self):
+        self.assertIn('KGTOverlayPassthroughWindow', self.runtime)
+        self.assertIn('if (!hit || hit == self.rootViewController.view) return nil;', self.runtime)
+        self.assertIn('interactiveModalView', self.runtime)
+
+    def test_modal_api_manager_accepts_table_rows_and_non_control_touches(self):
+        self.assertIn('isInsideInteractiveModal:', self.runtime)
+        self.assertIn('view == modalRoot || [view isDescendantOfView:modalRoot]', self.runtime)
+        self.assertIn('self.rootView.interactiveModalView = navigation.view', self.runtime)
 
     def test_runtime_does_not_use_private_capture_or_process_memory_apis(self):
         for forbidden in ("RPScreenRecorder", "CGWindowListCreateImage", "task_for_pid",
