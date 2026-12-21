@@ -25,6 +25,16 @@ Product target: V1.0 · Blue Archive first · jailbreak rootful/rootless and app
 - Latest non-jailbreak app-injected dylib run #40: commit `80c93367ee5440520fadd67a5cd94a6c26a21222` on `dev/nonjb-injected-dylib`; source validation and build passed. The artifact contains a raw universal arm64/arm64e dylib plus its injection notes.
 - Both workflow files are back to manual-only (`workflow_dispatch`) after these runs; no automatic push trigger was left enabled.
 
+## Latest bug-fix work in progress — 2026-12-21
+
+- AI Context translation now falls back to the active Quick profile when no AI Context profile is selected. The AI Context prompt and mode are still passed through the provider.
+- Editing an older saved API account restores an enabled Quick profile if one is missing.
+- API Manager now has a visible Đóng control for returning from the full-screen manager.
+- Both overlay regions now include a dedicated press-and-hold grip to move the frame; corner handles remain for resizing.
+- The in-game Menu now offers a copyable privacy-safe diagnostic log. It records timestamps, OCR event counts, translation mode and error domain/code only; it excludes API keys, recognized text and provider request bodies.
+- The runtime keeps the overlay window's standard root-background pass-through behavior so presented Kyo modal controls are not rejected by an over-restrictive hit test.
+- These source changes are not yet certified by a new CI run or by on-device testing. The host game's touch behavior must still be manually verified on the target app/device. No alternate game identifier was requested or added.
+
 ## Not yet proven on a real device/game
 
 - The runtime captures the host UIKit window with `drawViewHierarchyInRect:`. It may not include content rendered directly by Metal/Unity or another GPU surface. Therefore OCR recognition of actual Blue Archive dialogue is not yet confirmed.
