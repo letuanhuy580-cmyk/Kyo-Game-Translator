@@ -448,17 +448,17 @@ static NSString * const KGTProviderOffline = @"offline";
 - (NSArray<NSDictionary<NSString *, NSString *> *> *)modelOptionsForProvider:(NSString *)providerIdentifier {
     if ([providerIdentifier isEqualToString:KGTProviderOpenAI]) {
         return @[
-            @{@ "identifier": @"gpt-6-luna", @ "title": @"GPT-6 Luna · tiết kiệm"},
-            @{@ "identifier": @"gpt-6.1-terra", @ "title": @"GPT-6.1 Terra · cân bằng"},
-            @{@ "identifier": @"gpt-6.2-sol", @ "title": @"GPT-6.2 Sol · mạnh"},
-            @{@ "identifier": @"gpt-6.3-astra", @ "title": @"GPT-6.3 Astra · cao cấp"}
+            @{@"identifier": @"gpt-6-luna", @"title": @"GPT-6 Luna · tiết kiệm"},
+            @{@"identifier": @"gpt-6.1-terra", @"title": @"GPT-6.1 Terra · cân bằng"},
+            @{@"identifier": @"gpt-6.2-sol", @"title": @"GPT-6.2 Sol · mạnh"},
+            @{@"identifier": @"gpt-6.3-astra", @"title": @"GPT-6.3 Astra · cao cấp"}
         ];
     }
     if ([providerIdentifier isEqualToString:KGTProviderGemini]) {
         return @[
-            @{@ "identifier": @"gemini-3.5-flash-lite", @ "title": @"Gemini 3.5 Flash-Lite · tiết kiệm"},
-            @{@ "identifier": @"gemini-3.8-flash", @ "title": @"Gemini 3.8 Flash · khuyên dùng"},
-            @{@ "identifier": @"gemini-3.1-pro-preview", @ "title": @"Gemini 3.1 Pro Preview · nâng cao"}
+            @{@"identifier": @"gemini-3.5-flash-lite", @"title": @"Gemini 3.5 Flash-Lite · tiết kiệm"},
+            @{@"identifier": @"gemini-3.8-flash", @"title": @"Gemini 3.8 Flash · khuyên dùng"},
+            @{@"identifier": @"gemini-3.1-pro-preview", @"title": @"Gemini 3.1 Pro Preview · nâng cao"}
         ];
     }
     return @[];
