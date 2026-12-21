@@ -36,7 +36,7 @@ KyoGameTranslator_FILES = \
 
 KyoGameTranslator_CFLAGS = -fobjc-arc -Wall -Wextra
 KyoGameTranslator_SWIFT_FILES = src/Providers/KGTOfflineTranslationBridge.swift
-KyoGameTranslator_FRAMEWORKS = Foundation UIKit Security Vision PhotosUI SafariServices AVFoundation NaturalLanguage
+KyoGameTranslator_FRAMEWORKS = Foundation UIKit Security Vision PhotosUI SafariServices AVFoundation NaturalLanguage SwiftUI
 KyoGameTranslator_WEAK_FRAMEWORKS = Translation
 KyoGameTranslator_PRIVATE_FRAMEWORKS =
 KyoGameTranslator_LIBRARIES =
@@ -63,7 +63,7 @@ KyoGameTranslatorPrefs_FILES = \
 	src/UI/KGTTranslateViewController.m
 KyoGameTranslatorPrefs_CFLAGS = -fobjc-arc -Wall -Wextra
 KyoGameTranslatorPrefs_SWIFT_FILES = src/Providers/KGTOfflineTranslationBridge.swift
-KyoGameTranslatorPrefs_FRAMEWORKS = Foundation UIKit Security Vision PhotosUI SafariServices NaturalLanguage
+KyoGameTranslatorPrefs_FRAMEWORKS = Foundation UIKit Security Vision PhotosUI SafariServices NaturalLanguage SwiftUI
 KyoGameTranslatorPrefs_WEAK_FRAMEWORKS = Translation
 KyoGameTranslatorPrefs_PRIVATE_FRAMEWORKS = Preferences
 KyoGameTranslatorPrefs_INSTALL_PATH = /Library/PreferenceBundles
