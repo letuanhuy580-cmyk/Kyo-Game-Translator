@@ -158,6 +158,11 @@ static void KGTOfflineTranslationDidComplete(
     if ([provider isEqualToString:KGTProviderOffline]) {
         if (!completion) return;
         if (@available(iOS 18.0, *)) {
+            if (!KGTOfflineTranslate) {
+                completion(nil, [self errorWithCode:10
+                    description:@"Bộ dịch Apple Translation chưa được liên kết trong bản này."]);
+                return;
+            }
             void *retainedCompletion = (__bridge_retained void *)[completion copy];
             KGTOfflineTranslate(text.UTF8String,
                                 targetLanguage.UTF8String,
