@@ -445,5 +445,38 @@ class LiveGameRuntimeTests(unittest.TestCase):
         self.assertIn('@"com.kyo.gametranslator.demo"', self.runtime)
 
 
+class ContextAndModelSelectionTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.runtime = source("src/Runtime/KGTLiveGameRuntime.m")
+        cls.context_ui = source("src/UI/KGTContextPromptViewController.m")
+        cls.provider = source("src/Providers/KGTHTTPTranslationProvider.m")
+        cls.manager = source("src/UI/KGTAPIManagerViewController.m")
+        cls.makefile = source("Makefile")
+
+    def test_ai_context_editor_is_compiled_and_saved(self):
+        self.assertIn("src/UI/KGTContextPromptViewController.m", self.makefile)
+        self.assertIn('actionWithTitle:@"Ngữ cảnh AI"', self.runtime)
+        self.assertIn("KGTContextPromptViewController", self.runtime)
+        self.assertIn("KGTGameAIContextPrompt", self.context_ui)
+        self.assertIn("NSUserDefaults", self.context_ui)
+
+    def test_custom_game_context_is_used_only_for_ai_modes(self):
+        self.assertIn("KGTGameAIContextPromptKey", self.provider)
+        self.assertIn("mode != KGTTranslationModeQuick", self.provider)
+        self.assertIn("ADDITIONAL GAME CONTEXT", self.provider)
+
+    def test_builtin_provider_models_are_selectable_without_manual_typing(self):
+        self.assertIn("showModelPickerForAccount:", self.manager)
+        self.assertIn("defaultModelIdentifierForProvider:", self.manager)
+        self.assertIn('@"gemini-3.8-flash"', self.manager)
+        self.assertIn('@"gpt-6-luna"', self.manager)
+        self.assertIn("Nhập Model ID khác", self.manager)
+
+    def test_custom_provider_keeps_manual_model_id_fallback(self):
+        self.assertIn("Model ID của API tuỳ chỉnh", self.manager)
+        self.assertIn("isCustom && model.length == 0", self.manager)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
