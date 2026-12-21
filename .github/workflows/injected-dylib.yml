@@ -1,0 +1,107 @@
+name: Injected Dylib Build
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: Run source contract tests
+        run: python3 tests/source_contract_tests.py
+
+  build-injected-dylib:
+    needs: validate
+    runs-on: macos-15-intel
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Install build dependencies and Theos
+        shell: bash
+        run: |
+          set -euo pipefail
+          brew install ldid xz dpkg
+          clone_with_retry() {
+            local url="$1"
+            local destination="$2"
+            local recursive="${3:-false}"
+            local attempt
+            for attempt in 1 2 3; do
+              rm -rf "$destination"
+              if [ "$recursive" = "true" ]; then
+                if git clone --depth 1 --recursive --shallow-submodules "$url" "$destination"; then
+                  return 0
+                fi
+              else
+                if git clone --depth 1 "$url" "$destination"; then
+                  return 0
+                fi
+              fi
+              echo "Clone attempt $attempt failed for $url; retrying…"
+              sleep $((attempt * 5))
+            done
+            echo "Unable to clone $url after three attempts." >&2
+            return 1
+          }
+          clone_with_retry https://github.com/theos/theos.git "$RUNNER_TEMP/theos" true
+          clone_with_retry https://github.com/theos/sdks.git "$RUNNER_TEMP/theos-sdks"
+          mkdir -p "$RUNNER_TEMP/theos/sdks"
+          cp -R "$RUNNER_TEMP/theos-sdks/." "$RUNNER_TEMP/theos/sdks/"
+          echo "THEOS=$RUNNER_TEMP/theos" >> "$GITHUB_ENV"
+
+      - name: Build and extract app-injectable dylib
+        shell: bash
+        run: |
+          set -euo pipefail
+          make clean
+          make package FINALPACKAGE=1 THEOS_PACKAGE_SCHEME=rootless
+          package="$(find packages -maxdepth 1 -type f -name '*.deb' -print -quit)"
+          test -n "$package"
+
+          extract_dir="$RUNNER_TEMP/kgt-injected-extract"
+          rm -rf "$extract_dir"
+          mkdir -p "$extract_dir"
+          dpkg-deb -x "$package" "$extract_dir"
+
+          dylib="$(find "$extract_dir" -type f -name 'KyoGameTranslator.dylib' -print -quit)"
+          test -n "$dylib"
+
+          mkdir -p artifacts/injected
+          cp "$dylib" artifacts/injected/KyoGameTranslator.dylib
+          cp README_INJECTED_DYLIB.md artifacts/injected/README_INJECTED_DYLIB.md
+
+          archs="$(xcrun lipo -archs artifacts/injected/KyoGameTranslator.dylib)"
+          echo "Built architectures: $archs"
+          [[ " $archs " == *" arm64 "* ]]
+          [[ " $archs " == *" arm64e "* ]]
+
+          dependencies="$(otool -L artifacts/injected/KyoGameTranslator.dylib)"
+          printf '%s\n' "$dependencies"
+          if printf '%s\n' "$dependencies" | grep -Eqi 'MobileSubstrate|Substitute|ElleKit'; then
+            echo "The app-injected dylib must not depend on jailbreak substrate loaders." >&2
+            exit 1
+          fi
+
+          shasum -a 256 artifacts/injected/KyoGameTranslator.dylib
+
+      - name: Upload raw injected dylib
+        uses: actions/upload-artifact@v7
+        with:
+          name: kyo-game-translator-injected-dylib
+          path: |
+            artifacts/injected/KyoGameTranslator.dylib
+            artifacts/injected/README_INJECTED_DYLIB.md
+          if-no-files-found: error
+          retention-days: 14
