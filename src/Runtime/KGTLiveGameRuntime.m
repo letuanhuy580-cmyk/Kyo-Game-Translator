@@ -634,10 +634,12 @@ static KGTMoveHandleView *KGTCreateMoveHandleView(void) {
 @property (nonatomic) NSUInteger ocrRequestSequence;
 @property (nonatomic) NSUInteger translationRequestSequence;
 @property (nonatomic, copy) NSString *lastOCRCandidateNormalized;
+@property (nonatomic, copy) NSString *lastAcceptedOCRRequestIdentifier;
 @property (nonatomic) NSUInteger ocrCandidateStableCount;
 @property (nonatomic, strong) KGTTouchProbeRecognizer *touchProbe;
 @property (nonatomic, strong) NSMutableArray<NSString *> *probeEntries;
 - (void)recordDiagnostic:(NSString *)event;
+- (NSString *)diagnosticSummaryForError:(NSError *)error;
 - (NSString *)diagnosticLogText;
 @end
 
@@ -686,7 +688,7 @@ static KGTMoveHandleView *KGTCreateMoveHandleView(void) {
     if (!parentView) return NO;
 
     self.hostWindow = hostWindow;
-    self.diagnosticSessionIdentifier = [[[NSUUID UUID] UUIDString] substringToIndex:8].lowercaseString;
+    self.diagnosticSessionIdentifier = [[[[NSUUID UUID] UUIDString] substringToIndex:8] lowercaseString];
     self.diagnosticSessionStartUptime = NSProcessInfo.processInfo.systemUptime;
     self.diagnosticSequence = 0;
     NSString *appVersion = [NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleShortVersionString"] ?: @"unknown";
@@ -1380,6 +1382,7 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
         }
 
         strongSelf.lastRecognizedText = text;
+        strongSelf.lastAcceptedOCRRequestIdentifier = requestID;
         [strongSelf recordDiagnostic:[NSString stringWithFormat:
             @"ocr.completed request=%@ chars=%lu lines=%lu confidence=%.2f stable=2/2",
             requestID, (unsigned long)text.length, (unsigned long)acceptedLineCount, averageConfidence]];
@@ -1397,8 +1400,9 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
             self.pendingText = text;
             self.pendingTranslationQueuedAt = NSProcessInfo.processInfo.systemUptime;
             [self recordDiagnostic:[NSString stringWithFormat:
-                @"translation.queued active_request=%@ reason=in_flight_latest_only chars=%lu",
-                self.activeTranslationRequestIdentifier ?: @"unknown", (unsigned long)text.length]];
+                @"translation.queued active_request=%@ ocr_request=%@ reason=in_flight_latest_only chars=%lu",
+                self.activeTranslationRequestIdentifier ?: @"unknown",
+                self.lastAcceptedOCRRequestIdentifier ?: @"unknown", (unsigned long)text.length]];
         }
         return;
     }
@@ -1410,14 +1414,15 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
     NSString *modeKey = self.translationMode == KGTTranslationModeAIContext
         ? @"ai_context" : (self.translationMode == KGTTranslationModeHybrid ? @"hybrid" : @"quick");
     [self recordDiagnostic:[NSString stringWithFormat:
-        @"translation.started request=%@ mode=%@ source=auto target=vi chars=%lu",
-        requestID, modeKey, (unsigned long)text.length]];
+        @"translation.started request=%@ ocr_request=%@ mode=%@ source=auto target=vi chars=%lu",
+        requestID, self.lastAcceptedOCRRequestIdentifier ?: @"unknown",
+        modeKey, (unsigned long)text.length]];
     __weak typeof(self) weakSelf = self;
     [self.translationService translateText:text
                              sourceLanguage:nil
                              targetLanguage:@"vi"
                                        mode:self.translationMode
-                                 completion:^(NSString * _Nullable translatedText, __unused BOOL isFinal, NSError * _Nullable error) {
+                                 completion:^(NSString * _Nullable translatedText, BOOL isFinal, NSError * _Nullable error) {
         typeof(self) strongSelf = weakSelf;
         if (!strongSelf) return;
         strongSelf.translationInFlight = NO;
@@ -1430,8 +1435,8 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
         if ([text isEqualToString:strongSelf.lastRecognizedText]) {
             if (translatedText.length > 0) {
                 [strongSelf recordDiagnostic:[NSString stringWithFormat:
-                    @"translation.succeeded request=%@ mode=%@ chars=%lu elapsed_ms=%.0f",
-                    requestID, modeKey, (unsigned long)translatedText.length, elapsedMs]];
+                    @"translation.succeeded request=%@ mode=%@ final=%d chars=%lu elapsed_ms=%.0f",
+                    requestID, modeKey, isFinal ? 1 : 0, (unsigned long)translatedText.length, elapsedMs]];
                 [strongSelf.translationFrame setTranslation:translatedText];
                 strongSelf.lastTranslationText = [translatedText copy];
                 strongSelf.lastTranslationError = @"";
@@ -1439,8 +1444,8 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
             } else {
                 NSString *detail = error ? [strongSelf diagnosticSummaryForError:error] : @"none";
                 [strongSelf recordDiagnostic:[NSString stringWithFormat:
-                    @"translation.failed request=%@ mode=%@ domain=%@ code=%ld elapsed_ms=%.0f empty_response=%d detail=%@",
-                    requestID, modeKey, error.domain ?: @"none", (long)error.code,
+                    @"translation.failed request=%@ mode=%@ final=%d domain=%@ code=%ld elapsed_ms=%.0f empty_response=%d detail=%@",
+                    requestID, modeKey, isFinal ? 1 : 0, error.domain ?: @"none", (long)error.code,
                     elapsedMs, translatedText.length == 0 ? 1 : 0, detail]];
                 strongSelf.lastTranslationError = error.localizedDescription ?: @"Provider returned no translation text.";
                 [strongSelf.translationFrame setTranslation:@"Không dịch được · mở Menu xem lỗi"];
