@@ -1402,15 +1402,17 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
 - (void)translateChangedText:(NSString *)text {
     if (text.length == 0) return;
     if (self.translationInFlight) {
-        if (![text isEqualToString:self.pendingText]) {
-            self.pendingText = text;
-            self.pendingTranslationQueuedAt = NSProcessInfo.processInfo.systemUptime;
-            [self recordDiagnostic:[NSString stringWithFormat:
-                @"translation.queued active_request=%@ ocr_request=%@ reason=in_flight_latest_only chars=%lu",
-                self.activeTranslationRequestIdentifier ?: @"unknown",
-                self.lastAcceptedOCRRequestIdentifier ?: @"unknown", (unsigned long)text.length]];
-        }
-        return;
+        NSString *supersededRequestID = self.activeTranslationRequestIdentifier.length > 0
+            ? self.activeTranslationRequestIdentifier : @"unknown";
+        [self recordDiagnostic:[NSString stringWithFormat:
+            @"translation.superseded previous_request=%@ policy=latest_wins new_chars=%lu",
+            supersededRequestID, (unsigned long)text.length]];
+
+        // Do not let a slow, outdated provider response hold the latest OCR
+        // text in a queue. Its eventual callback is isolated by request ID.
+        self.translationInFlight = NO;
+        self.translationStartedAt = 0;
+        self.activeTranslationRequestIdentifier = @"";
     }
 
     self.translationInFlight = YES;
