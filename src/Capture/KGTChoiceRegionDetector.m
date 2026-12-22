@@ -1,4 +1,5 @@
 #import "KGTChoiceRegionDetector.h"
+#import <math.h>
 
 @interface KGTChoiceGroup ()
 @property (nonatomic, copy, readwrite) NSArray<KGTRecognizedText *> *items;
