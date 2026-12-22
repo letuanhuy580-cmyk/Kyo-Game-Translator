@@ -170,6 +170,18 @@ class OCRContractTests(unittest.TestCase):
         self.assertIn("image supplied by the caller", self.ocr_header)
 
 
+    def test_diagnostics_correlate_capture_ocr_and_translation_requests(self):
+        runtime = source("src/Runtime/KGTLiveGameRuntime.m")
+        self.assertIn("session.start schema=2", runtime)
+        self.assertIn("session=%@ %@", runtime)
+        self.assertIn("ocr.capture.started request=", runtime)
+        self.assertIn("ocr.vision.completed request=", runtime)
+        self.assertIn("translation.started request=", runtime)
+        self.assertIn("translation.failed request=", runtime)
+        self.assertIn("diagnosticSummaryForError:", runtime)
+        self.assertIn("diagnosticEntries.count > 500", runtime)
+        self.assertIn("OCR text, translated text and request bodies are excluded", runtime)
+
     def test_live_overlay_displays_accepted_ocr_text_before_translation_finishes(self):
         runtime = source("src/Runtime/KGTLiveGameRuntime.m")
         self.assertIn('self.sourceLabel.text = recognized.length > 0', runtime)
