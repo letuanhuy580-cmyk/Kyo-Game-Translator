@@ -468,6 +468,30 @@ class LiveGameRuntimeTests(unittest.TestCase):
         self.assertIn("touchDiagnosticCount >= 40", self.runtime)
         self.assertIn("view class and coordinates", self.runtime)
 
+
+    def test_runtime_never_creates_its_own_overlay_window(self):
+        # A transparent UIWindow returns itself from hitTest when its root view
+        # declines a touch, which swallows blank-area taps meant for the game.
+        self.assertNotIn("initWithWindowScene:", self.runtime)
+        self.assertNotRegex(self.runtime, r"\\[\\[\\w*Window alloc\\]")
+
+    def test_kyo_touches_do_not_bubble_into_the_game_view(self):
+        overlay = self.runtime.split("@implementation KGTLiveOverlayRootView", 1)[1].split("@end", 1)[0]
+        for selector in ("touchesBegan", "touchesMoved", "touchesEnded", "touchesCancelled"):
+            with self.subTest(selector=selector):
+                self.assertIn(f"- (void){selector}:", overlay)
+                self.assertNotIn(f"[super {selector}:", overlay)
+
+    def test_touch_probe_is_passive_and_does_not_swizzle(self):
+        for expected in ("self.cancelsTouchesInView = NO", "self.delaysTouchesBegan = NO",
+                         "self.delaysTouchesEnded = NO", "canPreventGestureRecognizer:",
+                         "canBePreventedByGestureRecognizer:", "probe.touch owner=%@"):
+            with self.subTest(expected=expected):
+                self.assertIn(expected, self.runtime)
+        for forbidden in ("method_exchangeImplementations", "method_setImplementation", "sendEvent:"):
+            with self.subTest(forbidden=forbidden):
+                self.assertNotIn(forbidden, self.runtime)
+
     def test_modal_api_manager_accepts_table_rows_and_non_control_touches(self):
         self.assertIn('isInsideInteractiveModal:', self.runtime)
         self.assertIn('view == modalRoot || [view isDescendantOfView:modalRoot]', self.runtime)
