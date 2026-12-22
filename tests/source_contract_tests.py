@@ -308,7 +308,7 @@ class ImageImportUITests(unittest.TestCase):
         self.assertIn("item.confidence < 0.30", runtime)
         self.assertIn("lastOCRCandidateNormalized", runtime)
         self.assertIn("ocrCandidateStableCount < 2", runtime)
-        self.assertIn("ocr.candidate chars=%lu", runtime)
+        self.assertIn("ocr.candidate request=%@ chars=%lu", runtime)
 
     def test_choice_region_detector_is_built_and_capture_avoids_forced_screen_update(self):
         runtime = source("src/Runtime/KGTLiveGameRuntime.m")
@@ -322,7 +322,8 @@ class ImageImportUITests(unittest.TestCase):
 
     def test_transient_empty_ocr_does_not_invalidate_the_last_accepted_text(self):
         runtime = source("src/Runtime/KGTLiveGameRuntime.m")
-        self.assertIn("ocr.empty transient=keep_last_accepted", runtime)
+        self.assertIn("ocr.no_text request=", runtime)
+        self.assertIn("action=keep_last_accepted", runtime)
         self.assertNotIn('strongSelf.lastRecognizedText = @"";', runtime)
         self.assertIn("elapsed_ms=%.0f", runtime)
         self.assertIn("translation.dequeued wait_ms=%.0f chars=%lu", runtime)
