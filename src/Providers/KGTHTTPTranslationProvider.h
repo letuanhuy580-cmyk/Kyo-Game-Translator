@@ -18,6 +18,8 @@ FOUNDATION_EXPORT NSString * const KGTHTTPTranslationProviderErrorDomain;
 
 - (instancetype)init NS_UNAVAILABLE;
 
+- (void)cancelActiveRequest;
+
 @end
 
 NS_ASSUME_NONNULL_END
