@@ -2,6 +2,9 @@ name: Theos Build
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - dev/theos-scaffold
 
 permissions:
   contents: read
@@ -49,10 +52,20 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          # Remove only the legacy Homebrew link if this runner image has it.
-          # Do not force-link or overwrite OpenSSL binaries.
+          # Remove only a stale legacy OpenSSL 1.1 link on this runner.
+          # Some images retain the symlink even after brew unlink reports 0 links.
           if brew list --versions openssl@1.1 >/dev/null 2>&1; then
             brew unlink openssl@1.1 || true
+          fi
+          legacy_openssl_link="$(brew --prefix)/bin/openssl"
+          if [ -L "$legacy_openssl_link" ]; then
+            legacy_openssl_target="$(readlink "$legacy_openssl_link" || true)"
+            case "$legacy_openssl_target" in
+              *openssl@1.1*)
+                echo "Removing stale OpenSSL 1.1 link: $legacy_openssl_link -> $legacy_openssl_target"
+                rm -f "$legacy_openssl_link"
+                ;;
+            esac
           fi
           brew install ldid xz dpkg
           clone_with_retry() {
