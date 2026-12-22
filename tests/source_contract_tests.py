@@ -281,11 +281,12 @@ class ImageImportUITests(unittest.TestCase):
                 self.assertIn(path, self.makefile)
 
     def test_live_ocr_uses_automatic_language_and_stabilizes_text(self):
+        runtime = source("src/Runtime/KGTLiveGameRuntime.m")
         self.assertIn("automaticallyDetectsLanguage = YES", source("src/Capture/KGTVisionOCRAdapter.m"))
-        self.assertIn("item.confidence < 0.30", self.runtime)
-        self.assertIn("lastOCRCandidateNormalized", self.runtime)
-        self.assertIn("ocrCandidateStableCount < 2", self.runtime)
-        self.assertIn("ocr.candidate chars=%lu", self.runtime)
+        self.assertIn("item.confidence < 0.30", runtime)
+        self.assertIn("lastOCRCandidateNormalized", runtime)
+        self.assertIn("ocrCandidateStableCount < 2", runtime)
+        self.assertIn("ocr.candidate chars=%lu", runtime)
 
 
 class DemoHostTests(unittest.TestCase):
@@ -401,7 +402,7 @@ class LiveGameRuntimeTests(unittest.TestCase):
         self.assertIn("bottomRightHandle.frame = CGRectMake(MAX(0, self.bounds.size.width - 31)", self.runtime)
 
     def test_capture_uses_original_host_window_and_crops_scan_region(self):
-        self.assertIn("[host drawViewHierarchyInRect:host.bounds afterScreenUpdates:NO]", self.runtime)
+        self.assertIn("[host drawViewHierarchyInRect:host.bounds afterScreenUpdates:YES]", self.runtime)
         self.assertIn("cropImage:snapshot toHostRect:sourceRect", self.runtime)
         self.assertIn("recognizeTextInImage:crop", self.runtime)
         self.assertIn("hide it briefly during", self.runtime)
