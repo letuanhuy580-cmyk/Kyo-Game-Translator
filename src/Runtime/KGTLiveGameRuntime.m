@@ -1196,15 +1196,20 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
 
     CGFloat scale = host.screen.scale > 0 ? host.screen.scale : UIScreen.mainScreen.scale;
     UIGraphicsBeginImageContextWithOptions(host.bounds.size, NO, scale);
-    // The overlay now lives in the game hierarchy, so hide it briefly during
-    // capture to prevent OCR from reading its own panel and toolbar text.
+
+    // Exclude the in-hierarchy overlay from the OCR snapshot without presenting
+    // its temporary hidden state as a separate on-screen frame.
     BOOL wasOverlayHidden = self.rootView.hidden;
+    __block BOOL rendered = NO;
+    __block UIImage *image = nil;
+    [CATransaction begin];
+    [CATransaction setDisableActions:YES];
     self.rootView.hidden = YES;
-    // Avoid forcing a fresh screen update while capturing; this reduces visible
-    // presentation churn from the in-window overlay's temporary exclusion.
-    BOOL rendered = [host drawViewHierarchyInRect:host.bounds afterScreenUpdates:NO];
-    UIImage *image = rendered ? UIGraphicsGetImageFromCurrentImageContext() : nil;
+    rendered = [host drawViewHierarchyInRect:host.bounds afterScreenUpdates:NO];
+    if (rendered) image = UIGraphicsGetImageFromCurrentImageContext();
     self.rootView.hidden = wasOverlayHidden;
+    [CATransaction commit];
+
     UIGraphicsEndImageContext();
     return image;
 }
@@ -1425,28 +1430,32 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
                                  completion:^(NSString * _Nullable translatedText, BOOL isFinal, NSError * _Nullable error) {
         typeof(self) strongSelf = weakSelf;
         if (!strongSelf) return;
-        strongSelf.translationInFlight = NO;
+
         NSTimeInterval elapsedMs = strongSelf.translationStartedAt > 0
             ? MAX(0.0, (NSProcessInfo.processInfo.systemUptime - strongSelf.translationStartedAt) * 1000.0)
             : 0.0;
-        strongSelf.translationStartedAt = 0;
-        strongSelf.activeTranslationRequestIdentifier = @"";
+        BOOL isCurrentText = [text isEqualToString:strongSelf.lastRecognizedText];
 
-        if ([text isEqualToString:strongSelf.lastRecognizedText]) {
+        // Hybrid mode intentionally sends a Quick draft (isFinal == NO) before
+        // its contextual refinement. Keep this request in-flight until the
+        // final callback so newer OCR text remains queued behind the same job.
+        if (isCurrentText) {
             if (translatedText.length > 0) {
                 [strongSelf recordDiagnostic:[NSString stringWithFormat:
-                    @"translation.succeeded request=%@ mode=%@ final=%d chars=%lu elapsed_ms=%.0f",
-                    requestID, modeKey, isFinal ? 1 : 0, (unsigned long)translatedText.length, elapsedMs]];
+                    @"translation.%@ request=%@ mode=%@ final=%d chars=%lu elapsed_ms=%.0f",
+                    isFinal ? @"succeeded" : @"partial",
+                    requestID, modeKey, isFinal ? 1 : 0,
+                    (unsigned long)translatedText.length, elapsedMs]];
                 [strongSelf.translationFrame setTranslation:translatedText];
                 strongSelf.lastTranslationText = [translatedText copy];
                 strongSelf.lastTranslationError = @"";
                 [strongSelf refreshMenuDiagnostics];
-            } else {
+            } else if (isFinal) {
                 NSString *detail = error ? [strongSelf diagnosticSummaryForError:error] : @"none";
                 [strongSelf recordDiagnostic:[NSString stringWithFormat:
-                    @"translation.failed request=%@ mode=%@ final=%d domain=%@ code=%ld elapsed_ms=%.0f empty_response=%d detail=%@",
-                    requestID, modeKey, isFinal ? 1 : 0, error.domain ?: @"none", (long)error.code,
-                    elapsedMs, translatedText.length == 0 ? 1 : 0, detail]];
+                    @"translation.failed request=%@ mode=%@ final=1 domain=%@ code=%ld elapsed_ms=%.0f empty_response=1 detail=%@",
+                    requestID, modeKey, error.domain ?: @"none", (long)error.code,
+                    elapsedMs, detail]];
                 strongSelf.lastTranslationError = error.localizedDescription ?: @"Provider returned no translation text.";
                 [strongSelf.translationFrame setTranslation:@"Không dịch được · mở Menu xem lỗi"];
                 [strongSelf refreshMenuDiagnostics];
@@ -1454,9 +1463,22 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
             }
         } else {
             [strongSelf recordDiagnostic:[NSString stringWithFormat:
-                @"translation.stale request=%@ dropped=1 elapsed_ms=%.0f",
-                requestID, elapsedMs]];
+                @"translation.stale request=%@ dropped=1 final=%d elapsed_ms=%.0f",
+                requestID, isFinal ? 1 : 0, elapsedMs]];
         }
+
+        // A non-final callback is only an early display update. It must not
+        // release the single-flight slot or dequeue newer OCR text yet.
+        if (!isFinal) {
+            [strongSelf recordDiagnostic:[NSString stringWithFormat:
+                @"translation.awaiting_final request=%@ pending=%d elapsed_ms=%.0f",
+                requestID, strongSelf.pendingText.length > 0 ? 1 : 0, elapsedMs]];
+            return;
+        }
+
+        strongSelf.translationInFlight = NO;
+        strongSelf.translationStartedAt = 0;
+        strongSelf.activeTranslationRequestIdentifier = @"";
 
         NSString *pending = strongSelf.pendingText;
         NSTimeInterval pendingWaitMs = strongSelf.pendingTranslationQueuedAt > 0
