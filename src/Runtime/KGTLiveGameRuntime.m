@@ -617,6 +617,7 @@ static KGTMoveHandleView *KGTCreateMoveHandleView(void) {
 @property (nonatomic) BOOL scanning;
 @property (nonatomic) BOOL ocrInFlight;
 @property (nonatomic) BOOL translationInFlight;
+@property (nonatomic, copy) NSString *activeTranslationRequestIdentifier;
 @property (nonatomic) NSTimeInterval translationStartedAt;
 @property (nonatomic) NSTimeInterval pendingTranslationQueuedAt;
 @property (nonatomic) NSUInteger glassLevel;
@@ -627,6 +628,11 @@ static KGTMoveHandleView *KGTCreateMoveHandleView(void) {
 @property (nonatomic, copy) NSString *lastTranslationError;
 @property (nonatomic) KGTTranslationMode translationMode;
 @property (nonatomic, strong) NSMutableArray<NSString *> *diagnosticEntries;
+@property (nonatomic, copy) NSString *diagnosticSessionIdentifier;
+@property (nonatomic) NSTimeInterval diagnosticSessionStartUptime;
+@property (nonatomic) NSUInteger diagnosticSequence;
+@property (nonatomic) NSUInteger ocrRequestSequence;
+@property (nonatomic) NSUInteger translationRequestSequence;
 @property (nonatomic, copy) NSString *lastOCRCandidateNormalized;
 @property (nonatomic) NSUInteger ocrCandidateStableCount;
 @property (nonatomic, strong) KGTTouchProbeRecognizer *touchProbe;
@@ -680,6 +686,16 @@ static KGTMoveHandleView *KGTCreateMoveHandleView(void) {
     if (!parentView) return NO;
 
     self.hostWindow = hostWindow;
+    self.diagnosticSessionIdentifier = [[[NSUUID UUID] UUIDString] substringToIndex:8].lowercaseString;
+    self.diagnosticSessionStartUptime = NSProcessInfo.processInfo.systemUptime;
+    self.diagnosticSequence = 0;
+    NSString *appVersion = [NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleShortVersionString"] ?: @"unknown";
+    NSString *buildVersion = [NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleVersion"] ?: @"unknown";
+    [self recordDiagnostic:[NSString stringWithFormat:
+        @"session.start schema=2 app_version=%@ build=%@ ios=%@ device=%@ viewport=%.0fx%.0f orientation=%ld",
+        appVersion, buildVersion, UIDevice.currentDevice.systemVersion, UIDevice.currentDevice.model,
+        hostWindow.bounds.size.width, hostWindow.bounds.size.height,
+        (long)UIDevice.currentDevice.orientation]];
     KGTOverlayRootViewController *rootController = [[KGTOverlayRootViewController alloc] init];
     rootController.hostWindow = hostWindow;
     self.rootController = rootController;
@@ -1221,13 +1237,21 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
 - (void)captureAndRecognize {
     if (!self.scanning || self.ocrInFlight || !self.hostWindow ||
         UIApplication.sharedApplication.applicationState != UIApplicationStateActive) return;
+
+    NSString *requestID = [NSString stringWithFormat:@"O%04lu", (unsigned long)++self.ocrRequestSequence];
+    NSTimeInterval requestStartedAt = NSProcessInfo.processInfo.systemUptime;
     [self updateOCRStatus:@"Đang quét vùng đã chọn…"];
+    [self recordDiagnostic:[NSString stringWithFormat:
+        @"ocr.capture.started request=%@ scan=%.3f,%.3f,%.3f,%.3f",
+        requestID, self.scanNormalizedRect.origin.x, self.scanNormalizedRect.origin.y,
+        self.scanNormalizedRect.size.width, self.scanNormalizedRect.size.height]];
 
     // Snapshot the original game scene, excluding Kyo's in-window overlay.
-    // This prevents the translated text from being fed back into the OCR loop.
     UIImage *snapshot = [self snapshotOfHostWindow];
     if (!snapshot) {
-        [self recordDiagnostic:@"ocr.snapshot.failed"];
+        [self recordDiagnostic:[NSString stringWithFormat:
+            @"ocr.capture.failed request=%@ stage=snapshot reason=no_image elapsed_ms=%.0f",
+            requestID, (NSProcessInfo.processInfo.systemUptime - requestStartedAt) * 1000.0]];
         [self updateOCRStatus:@"Không lấy được khung hình từ cửa sổ game"];
         return;
     }
@@ -1237,17 +1261,35 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
                                    self.scanNormalizedRect.size.width * self.hostWindow.bounds.size.width,
                                    self.scanNormalizedRect.size.height * self.hostWindow.bounds.size.height);
     UIImage *crop = [self cropImage:snapshot toHostRect:sourceRect];
-    if (!crop) return;
+    if (!crop) {
+        [self recordDiagnostic:[NSString stringWithFormat:
+            @"ocr.capture.failed request=%@ stage=crop reason=empty_or_outside_bounds snapshot=%.0fx%.0f elapsed_ms=%.0f",
+            requestID, snapshot.size.width, snapshot.size.height,
+            (NSProcessInfo.processInfo.systemUptime - requestStartedAt) * 1000.0]];
+        [self updateOCRStatus:@"Vùng quét nằm ngoài khung hình hoặc không hợp lệ"];
+        return;
+    }
+
+    [self recordDiagnostic:[NSString stringWithFormat:
+        @"ocr.capture.completed request=%@ snapshot=%.0fx%.0f crop=%.0fx%.0f elapsed_ms=%.0f",
+        requestID, snapshot.size.width, snapshot.size.height, crop.size.width, crop.size.height,
+        (NSProcessInfo.processInfo.systemUptime - requestStartedAt) * 1000.0]];
 
     self.ocrInFlight = YES;
+    [self recordDiagnostic:[NSString stringWithFormat:@"ocr.vision.started request=%@ level=accurate language=auto",
+        requestID]];
     __weak typeof(self) weakSelf = self;
     [self.ocrAdapter recognizeTextInImage:crop preferredLanguages:nil completion:^(NSArray<KGTRecognizedText *> * _Nullable results, NSError * _Nullable error) {
         typeof(self) strongSelf = weakSelf;
         if (!strongSelf) return;
         strongSelf.ocrInFlight = NO;
+        NSTimeInterval elapsedMs = MAX(0.0,
+            (NSProcessInfo.processInfo.systemUptime - requestStartedAt) * 1000.0);
         if (error) {
-            [strongSelf recordDiagnostic:[NSString stringWithFormat:@"ocr.failed domain=%@ code=%ld",
-                error.domain ?: @"unknown", (long)error.code]];
+            [strongSelf recordDiagnostic:[NSString stringWithFormat:
+                @"ocr.vision.failed request=%@ domain=%@ code=%ld elapsed_ms=%.0f detail=%@",
+                requestID, error.domain ?: @"unknown", (long)error.code, elapsedMs,
+                [strongSelf diagnosticSummaryForError:error]]];
             [strongSelf updateOCRStatus:error.localizedDescription ?: @"Vision OCR gặp lỗi"];
             return;
         }
@@ -1266,21 +1308,38 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
         NSMutableArray<NSString *> *lines = [NSMutableArray array];
         CGFloat confidenceTotal = 0.0;
         NSUInteger acceptedLineCount = 0;
+        NSUInteger lowConfidenceCount = 0;
+        NSUInteger emptyLineCount = 0;
         for (KGTRecognizedText *item in ordered) {
-            if (item.confidence < 0.30) continue;
+            if (item.confidence < 0.30) {
+                lowConfidenceCount += 1;
+                continue;
+            }
             NSString *line = [item.text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
-            if (line.length < 2) continue;
+            if (line.length < 2) {
+                emptyLineCount += 1;
+                continue;
+            }
             [lines addObject:line];
             confidenceTotal += item.confidence;
             acceptedLineCount += 1;
         }
         NSString *text = [lines componentsJoinedByString:@"\n"];
+        CGFloat averageConfidence = acceptedLineCount > 0
+            ? confidenceTotal / (CGFloat)acceptedLineCount : 0.0;
+        [strongSelf recordDiagnostic:[NSString stringWithFormat:
+            @"ocr.vision.completed request=%@ raw=%lu accepted=%lu low_conf=%lu short=%lu chars=%lu mean_conf=%.2f elapsed_ms=%.0f",
+            requestID, (unsigned long)(results ?: @[]).count, (unsigned long)acceptedLineCount,
+            (unsigned long)lowConfidenceCount, (unsigned long)emptyLineCount,
+            (unsigned long)text.length, averageConfidence, elapsedMs]];
+
         if (text.length == 0) {
             strongSelf.lastOCRCandidateNormalized = @"";
             strongSelf.ocrCandidateStableCount = 0;
-            // A transient missed frame must not invalidate a translation already in flight.
-            // Keep the last accepted text until a different candidate is stable and accepted.
-            [strongSelf recordDiagnostic:@"ocr.empty transient=keep_last_accepted"];
+            [strongSelf recordDiagnostic:[NSString stringWithFormat:
+                @"ocr.no_text request=%@ raw=%lu low_conf=%lu short=%lu reason=all_candidates_filtered",
+                requestID, (unsigned long)(results ?: @[]).count,
+                (unsigned long)lowConfidenceCount, (unsigned long)emptyLineCount]];
             [strongSelf updateOCRStatus:@"Khung hình tạm thời chưa thấy chữ · giữ bản dịch gần nhất"];
             return;
         }
@@ -1289,7 +1348,9 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
         if (comparisonKey.length == 0) {
             strongSelf.lastOCRCandidateNormalized = @"";
             strongSelf.ocrCandidateStableCount = 0;
-            [strongSelf recordDiagnostic:@"ocr.empty normalized=keep_last_accepted"];
+            [strongSelf recordDiagnostic:[NSString stringWithFormat:
+                @"ocr.no_text request=%@ raw=%lu accepted=%lu reason=normalized_candidate_empty",
+                requestID, (unsigned long)(results ?: @[]).count, (unsigned long)acceptedLineCount]];
             [strongSelf updateOCRStatus:@"Đang chờ văn bản rõ hơn…"];
             return;
         }
@@ -1300,12 +1361,10 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
             strongSelf.ocrCandidateStableCount = 1;
         }
 
-        CGFloat averageConfidence = acceptedLineCount > 0
-            ? confidenceTotal / (CGFloat)acceptedLineCount : 0.0;
         if (strongSelf.ocrCandidateStableCount < 2) {
             [strongSelf recordDiagnostic:[NSString stringWithFormat:
-                @"ocr.candidate chars=%lu lines=%lu confidence=%.2f stable=%lu/2",
-                (unsigned long)text.length, (unsigned long)acceptedLineCount,
+                @"ocr.candidate request=%@ chars=%lu lines=%lu mean_conf=%.2f stable=%lu/2",
+                requestID, (unsigned long)text.length, (unsigned long)acceptedLineCount,
                 averageConfidence, (unsigned long)strongSelf.ocrCandidateStableCount]];
             [strongSelf updateOCRStatus:@"Đã thấy chữ · đang xác nhận độ ổn định…"];
             return;
@@ -1313,14 +1372,17 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
 
         NSString *lastAcceptedKey = [strongSelf normalizedOCRComparisonKey:strongSelf.lastRecognizedText ?: @""];
         if ([comparisonKey isEqualToString:lastAcceptedKey]) {
+            [strongSelf recordDiagnostic:[NSString stringWithFormat:
+                @"ocr.unchanged request=%@ chars=%lu lines=%lu mean_conf=%.2f",
+                requestID, (unsigned long)text.length, (unsigned long)acceptedLineCount, averageConfidence]];
             [strongSelf updateOCRStatus:@"Đang hoạt động · nội dung chưa thay đổi"];
             return;
         }
 
         strongSelf.lastRecognizedText = text;
         [strongSelf recordDiagnostic:[NSString stringWithFormat:
-            @"ocr.completed chars=%lu lines=%lu confidence=%.2f stable=2/2",
-            (unsigned long)text.length, (unsigned long)acceptedLineCount, averageConfidence]];
+            @"ocr.completed request=%@ chars=%lu lines=%lu confidence=%.2f stable=2/2",
+            requestID, (unsigned long)text.length, (unsigned long)acceptedLineCount, averageConfidence]];
         [strongSelf updateOCRStatus:@"Đã xác nhận chữ · đang dịch…"];
         [strongSelf.translationFrame setOCRStatus:@"Đã nhận diện" recognizedText:text];
         [strongSelf.translationFrame setTranslation:@"Đang dịch…"];
@@ -1335,18 +1397,21 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
             self.pendingText = text;
             self.pendingTranslationQueuedAt = NSProcessInfo.processInfo.systemUptime;
             [self recordDiagnostic:[NSString stringWithFormat:
-                @"translation.queued reason=in_flight_latest_only chars=%lu",
-                (unsigned long)text.length]];
+                @"translation.queued active_request=%@ reason=in_flight_latest_only chars=%lu",
+                self.activeTranslationRequestIdentifier ?: @"unknown", (unsigned long)text.length]];
         }
         return;
     }
 
     self.translationInFlight = YES;
     self.translationStartedAt = NSProcessInfo.processInfo.systemUptime;
+    NSString *requestID = [NSString stringWithFormat:@"T%04lu", (unsigned long)++self.translationRequestSequence];
+    self.activeTranslationRequestIdentifier = requestID;
     NSString *modeKey = self.translationMode == KGTTranslationModeAIContext
         ? @"ai_context" : (self.translationMode == KGTTranslationModeHybrid ? @"hybrid" : @"quick");
-    [self recordDiagnostic:[NSString stringWithFormat:@"translation.started mode=%@ chars=%lu",
-        modeKey, (unsigned long)text.length]];
+    [self recordDiagnostic:[NSString stringWithFormat:
+        @"translation.started request=%@ mode=%@ source=auto target=vi chars=%lu",
+        requestID, modeKey, (unsigned long)text.length]];
     __weak typeof(self) weakSelf = self;
     [self.translationService translateText:text
                              sourceLanguage:nil
@@ -1360,28 +1425,32 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
             ? MAX(0.0, (NSProcessInfo.processInfo.systemUptime - strongSelf.translationStartedAt) * 1000.0)
             : 0.0;
         strongSelf.translationStartedAt = 0;
+        strongSelf.activeTranslationRequestIdentifier = @"";
 
         if ([text isEqualToString:strongSelf.lastRecognizedText]) {
             if (translatedText.length > 0) {
                 [strongSelf recordDiagnostic:[NSString stringWithFormat:
-                    @"translation.succeeded mode=%@ chars=%lu elapsed_ms=%.0f",
-                    modeKey, (unsigned long)translatedText.length, elapsedMs]];
+                    @"translation.succeeded request=%@ mode=%@ chars=%lu elapsed_ms=%.0f",
+                    requestID, modeKey, (unsigned long)translatedText.length, elapsedMs]];
                 [strongSelf.translationFrame setTranslation:translatedText];
                 strongSelf.lastTranslationText = [translatedText copy];
                 strongSelf.lastTranslationError = @"";
                 [strongSelf refreshMenuDiagnostics];
             } else {
+                NSString *detail = error ? [strongSelf diagnosticSummaryForError:error] : @"none";
                 [strongSelf recordDiagnostic:[NSString stringWithFormat:
-                    @"translation.failed mode=%@ domain=%@ code=%ld elapsed_ms=%.0f",
-                    modeKey, error.domain ?: @"unknown", (long)error.code, elapsedMs]];
-                strongSelf.lastTranslationError = error.localizedDescription ?: @"Kiểm tra cấu hình dịch vụ";
+                    @"translation.failed request=%@ mode=%@ domain=%@ code=%ld elapsed_ms=%.0f empty_response=%d detail=%@",
+                    requestID, modeKey, error.domain ?: @"none", (long)error.code,
+                    elapsedMs, translatedText.length == 0 ? 1 : 0, detail]];
+                strongSelf.lastTranslationError = error.localizedDescription ?: @"Provider returned no translation text.";
                 [strongSelf.translationFrame setTranslation:@"Không dịch được · mở Menu xem lỗi"];
                 [strongSelf refreshMenuDiagnostics];
                 [strongSelf updateOCRStatus:@"OCR đã chạy · Dịch chưa thành công; mở Menu để xem lỗi"];
             }
         } else {
             [strongSelf recordDiagnostic:[NSString stringWithFormat:
-                @"translation.stale dropped=1 elapsed_ms=%.0f", elapsedMs]];
+                @"translation.stale request=%@ dropped=1 elapsed_ms=%.0f",
+                requestID, elapsedMs]];
         }
 
         NSString *pending = strongSelf.pendingText;
@@ -1394,11 +1463,52 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
             ![pending isEqualToString:text] &&
             [pending isEqualToString:strongSelf.lastRecognizedText]) {
             [strongSelf recordDiagnostic:[NSString stringWithFormat:
-                @"translation.dequeued wait_ms=%.0f chars=%lu",
-                pendingWaitMs, (unsigned long)pending.length]];
+                @"translation.dequeued after_request=%@ wait_ms=%.0f chars=%lu",
+                requestID, pendingWaitMs, (unsigned long)pending.length]];
             [strongSelf translateChangedText:pending];
         }
     }];
+}
+
+- (NSString *)diagnosticSummaryForError:(NSError *)error {
+    if (!error) return @"none";
+    NSString *description = error.localizedDescription ?: @"No localized description.";
+    description = [description stringByReplacingOccurrencesOfString:@"\n" withString:@" "];
+    description = [description stringByReplacingOccurrencesOfString:@"\r" withString:@" "];
+    description = [description stringByReplacingOccurrencesOfString:@"\"" withString:@"'"];
+
+    NSArray<NSArray<NSString *> *> *redactions = @[
+        @[@"(?i)bearer\\s+[A-Za-z0-9._~+/-]{8,}", @"Bearer [redacted]"],
+        @[@"(?i)(api[_ -]?key\\s*[:=]\\s*)[^\\s,;]+", @"$1[redacted]"],
+        @[@"\\bsk-[A-Za-z0-9_-]{12,}\\b", @"[redacted-key]"],
+        @[@"\\bAIza[0-9A-Za-z_-]{20,}\\b", @"[redacted-key]"]
+    ];
+    for (NSArray<NSString *> *rule in redactions) {
+        NSRegularExpression *regex = [NSRegularExpression regularExpressionWithPattern:rule[0]
+            options:0 error:nil];
+        description = [regex stringByReplacingMatchesInString:description options:0
+            range:NSMakeRange(0, description.length) withTemplate:rule[1]];
+    }
+    if (description.length > 220) {
+        description = [[description substringToIndex:217] stringByAppendingString:@"..."];
+    }
+
+    NSMutableArray<NSString *> *parts = [NSMutableArray arrayWithObject:
+        [NSString stringWithFormat:@"%@/%ld: %@", error.domain ?: @"unknown", (long)error.code, description]];
+    NSDictionary *info = error.userInfo ?: @{};
+    for (NSString *key in @[@"KGTProviderIdentifier", @"KGTModelIdentifier", @"KGTTranslationStage"]) {
+        id value = info[key];
+        if ([value isKindOfClass:NSString.class] && [(NSString *)value length] > 0) {
+            [parts addObject:[NSString stringWithFormat:@"%@=%@", key, value]];
+        }
+    }
+    NSError *underlying = [info[NSUnderlyingErrorKey] isKindOfClass:NSError.class]
+        ? info[NSUnderlyingErrorKey] : nil;
+    if (underlying) {
+        [parts addObject:[NSString stringWithFormat:@"underlying=%@/%ld",
+            underlying.domain ?: @"unknown", (long)underlying.code]];
+    }
+    return [parts componentsJoinedByString:@" "];
 }
 
 - (void)recordDiagnostic:(NSString *)event {
@@ -1412,9 +1522,17 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
     static dispatch_once_t onceToken;
     dispatch_once(&onceToken, ^{ formatter = [[NSISO8601DateFormatter alloc] init]; });
     NSString *timestamp = [formatter stringFromDate:NSDate.date] ?: @"time-unknown";
-    [self.diagnosticEntries addObject:[NSString stringWithFormat:@"%@ %@", timestamp, event]];
-    if (self.diagnosticEntries.count > 120) {
-        [self.diagnosticEntries removeObjectsInRange:NSMakeRange(0, self.diagnosticEntries.count - 120)];
+    NSUInteger sequence = ++self.diagnosticSequence;
+    NSTimeInterval elapsedMs = self.diagnosticSessionStartUptime > 0
+        ? MAX(0.0, (NSProcessInfo.processInfo.systemUptime - self.diagnosticSessionStartUptime) * 1000.0)
+        : 0.0;
+    NSString *session = self.diagnosticSessionIdentifier.length > 0
+        ? self.diagnosticSessionIdentifier : @"boot";
+    [self.diagnosticEntries addObject:[NSString stringWithFormat:
+        @"%@ #%04lu +%.0fms session=%@ %@",
+        timestamp, (unsigned long)sequence, elapsedMs, session, event]];
+    if (self.diagnosticEntries.count > 500) {
+        [self.diagnosticEntries removeObjectsInRange:NSMakeRange(0, self.diagnosticEntries.count - 500)];
     }
 }
 
@@ -1422,7 +1540,8 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
     NSArray<NSString *> *entries = [(self.diagnosticEntries ?: @[])
         arrayByAddingObjectsFromArray:self.probeEntries ?: @[]];
     NSString *body = entries.count > 0 ? [entries componentsJoinedByString:@"\n"] : @"No diagnostic events recorded.";
-    return [NSString stringWithFormat:@"Kyo Game Translator diagnostic log\nAPI keys, OCR text and request bodies are not included. Touch log records only hit-test decision, view class and coordinates, plus gesture recognizer class and state.\n%@", body];
+    return [NSString stringWithFormat:
+        @"Kyo Game Translator diagnostic log v2\nSession IDs and request IDs correlate OCR/capture/translation stages. API keys, OCR text, translated text and request bodies are excluded; error descriptions are sanitized. Touch log records only hit-test decision, view class and coordinates, plus gesture recognizer class and state.\n%@", body];
 }
 
 - (void)detach {
