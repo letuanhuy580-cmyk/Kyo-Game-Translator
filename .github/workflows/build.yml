@@ -1,6 +1,9 @@
 name: Theos Build
 
 on:
+  push:
+    branches:
+      - dev/theos-scaffold
   workflow_dispatch:
 
 permissions:
@@ -22,7 +25,7 @@ jobs:
 
   build:
     needs: validate
-    runs-on: macos-15
+    runs-on: macos-15-intel
     timeout-minutes: 30
     steps:
       - name: Checkout
