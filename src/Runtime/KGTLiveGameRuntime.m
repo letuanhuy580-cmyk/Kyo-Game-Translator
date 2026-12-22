@@ -1176,7 +1176,9 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
     // capture to prevent OCR from reading its own panel and toolbar text.
     BOOL wasOverlayHidden = self.rootView.hidden;
     self.rootView.hidden = YES;
-    BOOL rendered = [host drawViewHierarchyInRect:host.bounds afterScreenUpdates:YES];
+    // Avoid forcing a fresh screen update while capturing; this reduces visible
+    // presentation churn from the in-window overlay's temporary exclusion.
+    BOOL rendered = [host drawViewHierarchyInRect:host.bounds afterScreenUpdates:NO];
     UIImage *image = rendered ? UIGraphicsGetImageFromCurrentImageContext() : nil;
     self.rootView.hidden = wasOverlayHidden;
     UIGraphicsEndImageContext();
