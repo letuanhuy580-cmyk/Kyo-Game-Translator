@@ -419,7 +419,7 @@ class LiveGameRuntimeTests(unittest.TestCase):
         self.assertIn("bottomRightHandle.frame = CGRectMake(MAX(0, self.bounds.size.width - 31)", self.runtime)
 
     def test_capture_uses_original_host_window_and_crops_scan_region(self):
-        self.assertIn("[host drawViewHierarchyInRect:host.bounds afterScreenUpdates:YES]", self.runtime)
+        self.assertIn("[host drawViewHierarchyInRect:host.bounds afterScreenUpdates:NO]", self.runtime)
         self.assertIn("cropImage:snapshot toHostRect:sourceRect", self.runtime)
         self.assertIn("recognizeTextInImage:crop", self.runtime)
         self.assertIn("hide it briefly during", self.runtime)
