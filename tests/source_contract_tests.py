@@ -473,7 +473,7 @@ class LiveGameRuntimeTests(unittest.TestCase):
         # A transparent UIWindow returns itself from hitTest when its root view
         # declines a touch, which swallows blank-area taps meant for the game.
         self.assertNotIn("initWithWindowScene:", self.runtime)
-        self.assertNotRegex(self.runtime, r"\\[\\[\\w*Window alloc\\]")
+        self.assertNotRegex(self.runtime, r"\[\[\w*Window alloc\]")
 
     def test_kyo_touches_do_not_bubble_into_the_game_view(self):
         overlay = self.runtime.split("@implementation KGTLiveOverlayRootView", 1)[1].split("@end", 1)[0]
