@@ -611,6 +611,8 @@ static KGTMoveHandleView *KGTCreateMoveHandleView(void) {
 @property (nonatomic) BOOL scanning;
 @property (nonatomic) BOOL ocrInFlight;
 @property (nonatomic) BOOL translationInFlight;
+@property (nonatomic) NSTimeInterval translationStartedAt;
+@property (nonatomic) NSTimeInterval pendingTranslationQueuedAt;
 @property (nonatomic) NSUInteger glassLevel;
 @property (nonatomic, copy) NSString *lastRecognizedText;
 @property (nonatomic, copy) NSString *pendingText;
@@ -1268,9 +1270,10 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
         if (text.length == 0) {
             strongSelf.lastOCRCandidateNormalized = @"";
             strongSelf.ocrCandidateStableCount = 0;
-            strongSelf.lastRecognizedText = @"";
-            [strongSelf recordDiagnostic:@"ocr.completed chars=0 accepted_lines=0"];
-            [strongSelf updateOCRStatus:@"Chưa phát hiện chữ rõ trong vùng quét"];
+            // A transient missed frame must not invalidate a translation already in flight.
+            // Keep the last accepted text until a different candidate is stable and accepted.
+            [strongSelf recordDiagnostic:@"ocr.empty transient=keep_last_accepted"];
+            [strongSelf updateOCRStatus:@"Khung hình tạm thời chưa thấy chữ · giữ bản dịch gần nhất"];
             return;
         }
 
@@ -1278,6 +1281,7 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
         if (comparisonKey.length == 0) {
             strongSelf.lastOCRCandidateNormalized = @"";
             strongSelf.ocrCandidateStableCount = 0;
+            [strongSelf recordDiagnostic:@"ocr.empty normalized=keep_last_accepted"];
             [strongSelf updateOCRStatus:@"Đang chờ văn bản rõ hơn…"];
             return;
         }
@@ -1319,12 +1323,16 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
     if (self.translationInFlight) {
         if (![text isEqualToString:self.pendingText]) {
             self.pendingText = text;
-            [self recordDiagnostic:@"translation.queued reason=in_flight_latest_only"];
+            self.pendingTranslationQueuedAt = NSProcessInfo.processInfo.systemUptime;
+            [self recordDiagnostic:[NSString stringWithFormat:
+                @"translation.queued reason=in_flight_latest_only chars=%lu",
+                (unsigned long)text.length]];
         }
         return;
     }
 
     self.translationInFlight = YES;
+    self.translationStartedAt = NSProcessInfo.processInfo.systemUptime;
     NSString *modeKey = self.translationMode == KGTTranslationModeAIContext
         ? @"ai_context" : (self.translationMode == KGTTranslationModeHybrid ? @"hybrid" : @"quick");
     [self recordDiagnostic:[NSString stringWithFormat:@"translation.started mode=%@ chars=%lu",
@@ -1338,29 +1346,45 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
         typeof(self) strongSelf = weakSelf;
         if (!strongSelf) return;
         strongSelf.translationInFlight = NO;
+        NSTimeInterval elapsedMs = strongSelf.translationStartedAt > 0
+            ? MAX(0.0, (NSProcessInfo.processInfo.systemUptime - strongSelf.translationStartedAt) * 1000.0)
+            : 0.0;
+        strongSelf.translationStartedAt = 0;
 
         if ([text isEqualToString:strongSelf.lastRecognizedText]) {
             if (translatedText.length > 0) {
-                [strongSelf recordDiagnostic:[NSString stringWithFormat:@"translation.succeeded mode=%@ chars=%lu",
-                    modeKey, (unsigned long)translatedText.length]];
+                [strongSelf recordDiagnostic:[NSString stringWithFormat:
+                    @"translation.succeeded mode=%@ chars=%lu elapsed_ms=%.0f",
+                    modeKey, (unsigned long)translatedText.length, elapsedMs]];
                 [strongSelf.translationFrame setTranslation:translatedText];
                 strongSelf.lastTranslationText = [translatedText copy];
                 strongSelf.lastTranslationError = @"";
                 [strongSelf refreshMenuDiagnostics];
             } else {
-                [strongSelf recordDiagnostic:[NSString stringWithFormat:@"translation.failed mode=%@ domain=%@ code=%ld",
-                    modeKey, error.domain ?: @"unknown", (long)error.code]];
+                [strongSelf recordDiagnostic:[NSString stringWithFormat:
+                    @"translation.failed mode=%@ domain=%@ code=%ld elapsed_ms=%.0f",
+                    modeKey, error.domain ?: @"unknown", (long)error.code, elapsedMs]];
                 strongSelf.lastTranslationError = error.localizedDescription ?: @"Kiểm tra cấu hình dịch vụ";
                 [strongSelf refreshMenuDiagnostics];
                 [strongSelf updateOCRStatus:@"OCR đã chạy · Dịch chưa thành công; mở Menu để xem lỗi"];
             }
+        } else {
+            [strongSelf recordDiagnostic:[NSString stringWithFormat:
+                @"translation.stale dropped=1 elapsed_ms=%.0f", elapsedMs]];
         }
 
         NSString *pending = strongSelf.pendingText;
+        NSTimeInterval pendingWaitMs = strongSelf.pendingTranslationQueuedAt > 0
+            ? MAX(0.0, (NSProcessInfo.processInfo.systemUptime - strongSelf.pendingTranslationQueuedAt) * 1000.0)
+            : 0.0;
         strongSelf.pendingText = @"";
+        strongSelf.pendingTranslationQueuedAt = 0;
         if (pending.length > 0 &&
             ![pending isEqualToString:text] &&
             [pending isEqualToString:strongSelf.lastRecognizedText]) {
+            [strongSelf recordDiagnostic:[NSString stringWithFormat:
+                @"translation.dequeued wait_ms=%.0f chars=%lu",
+                pendingWaitMs, (unsigned long)pending.length]];
             [strongSelf translateChangedText:pending];
         }
     }];
