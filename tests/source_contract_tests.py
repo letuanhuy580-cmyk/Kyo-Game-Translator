@@ -449,6 +449,7 @@ class LiveGameRuntimeTests(unittest.TestCase):
         self.assertIn("Exclude the in-hierarchy overlay", self.runtime)
         self.assertIn("[CATransaction begin]", self.runtime)
         self.assertIn("[CATransaction setDisableActions:YES]", self.runtime)
+        self.assertIn("#import <QuartzCore/QuartzCore.h>", self.runtime)
         capture_start = self.runtime.index("- (UIImage *)snapshotOfHostWindow")
         capture_end = self.runtime.index("- (UIImage *)cropImage:", capture_start)
         capture = self.runtime[capture_start:capture_end]
