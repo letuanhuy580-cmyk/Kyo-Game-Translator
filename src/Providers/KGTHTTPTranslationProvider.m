@@ -151,12 +151,27 @@ static void KGTOfflineTranslationDidComplete(
                  promptOverride:(NSString *)promptOverride quickTranslation:(NSString *)quickTranslation
                      completion:(void (^)(NSString * _Nullable, NSError * _Nullable))completion {
     NSString *provider = self.account.providerIdentifier.lowercaseString;
+    NSString *modelIdentifier = self.account.modelIdentifier ?: @"unknown";
+    if (!completion) return;
+    void (^callerCompletion)(NSString * _Nullable, NSError * _Nullable) = [completion copy];
+    __block NSString *diagnosticStage = @"input_validation";
+    completion = ^(NSString * _Nullable translated, NSError * _Nullable error) {
+        NSError *reportedError = error;
+        if (error) {
+            NSMutableDictionary *info = [error.userInfo mutableCopy] ?: [NSMutableDictionary dictionary];
+            info[@"KGTProviderIdentifier"] = provider ?: @"unknown";
+            info[@"KGTModelIdentifier"] = modelIdentifier;
+            info[@"KGTTranslationStage"] = diagnosticStage ?: @"unknown";
+            reportedError = [NSError errorWithDomain:error.domain code:error.code userInfo:info];
+        }
+        callerCompletion(translated, reportedError);
+    };
     if (text.length == 0 || text.length > 20000 || targetLanguage.length == 0) {
         completion(nil,[self errorWithCode:18 description:@"Text must be non-empty and no longer than 20,000 characters, with a target language selected."]);
         return;
     }
     if ([provider isEqualToString:KGTProviderOffline]) {
-        if (!completion) return;
+        diagnosticStage = @"apple_translation_bridge";
         if (@available(iOS 18.0, *)) {
             if (!KGTOfflineTranslate) {
                 completion(nil, [self errorWithCode:10
@@ -174,8 +189,10 @@ static void KGTOfflineTranslationDidComplete(
         }
         return;
     }
+    diagnosticStage = @"endpoint_validation";
     NSURL *endpoint=[self validatedEndpointForProvider:provider];
     if(!endpoint){completion(nil,[self errorWithCode:11 description:@"Provider endpoint is missing or must use HTTPS."]);return;}
+    diagnosticStage = @"credential_lookup";
     NSError *keychainError=nil;
     NSString *apiKey=[self.credentialVault credentialForIdentifier:self.account.credentialIdentifier error:&keychainError];
     if(apiKey.length==0){completion(nil,keychainError ?: [self errorWithCode:12 description:@"API credential is missing from Keychain."]);return;}
@@ -212,6 +229,7 @@ static void KGTOfflineTranslationDidComplete(
         body=custom;
     } else { completion(nil,[self errorWithCode:13 description:@"Unknown translation provider."]);return; }
 
+    diagnosticStage = @"request_serialization";
     NSError *serializationError=nil;
     request.HTTPBody=[NSJSONSerialization dataWithJSONObject:body options:0 error:&serializationError];
     if(!request.HTTPBody || serializationError){completion(nil,serializationError ?: [self errorWithCode:14 description:@"Could not encode provider request."]);return;}
@@ -220,15 +238,18 @@ static void KGTOfflineTranslationDidComplete(
     // A weak capture here allowed short-lived callers such as the API connection
     // test to release the provider immediately, turning a valid request into
     // NSURLErrorCancelled (-999).
+    diagnosticStage = @"http_request";
     KGTHTTPTranslationProvider *retainedProvider = self;
     NSURLSessionDataTask *task=[self.session dataTaskWithRequest:request completionHandler:^(NSData *data,NSURLResponse *response,NSError *networkError){
         KGTHTTPTranslationProvider *strongSelf = retainedProvider;
-        if(networkError){completion(nil,networkError);return;}
+        if(networkError){diagnosticStage = @"network_transport";completion(nil,networkError);return;}
         NSHTTPURLResponse *http=(NSHTTPURLResponse *)response;
-        if(![http isKindOfClass:NSHTTPURLResponse.class]){completion(nil,[strongSelf errorWithCode:15 description:@"Provider returned an invalid HTTP response."]);return;}
+        if(![http isKindOfClass:NSHTTPURLResponse.class]){diagnosticStage = @"http_response";completion(nil,[strongSelf errorWithCode:15 description:@"Provider returned an invalid HTTP response."]);return;}
+        diagnosticStage = @"http_response";
         id payload=nil; NSError *parseError=nil;
         if(data.length>0) payload=[NSJSONSerialization JSONObjectWithData:data options:NSJSONReadingFragmentsAllowed error:&parseError];
         if(http.statusCode<200 || http.statusCode>=300){
+            diagnosticStage = @"http_status";
             NSString *message=nil;
             if([payload isKindOfClass:NSDictionary.class]){
                 NSDictionary *dict=payload; id errorObject=dict[@"error"]; id messageValue=nil;
@@ -241,7 +262,8 @@ static void KGTOfflineTranslationDidComplete(
             if(apiKey.length>0 && [safe containsString:apiKey]) safe=[safe stringByReplacingOccurrencesOfString:apiKey withString:@"[redacted]"];
             completion(nil,[strongSelf errorWithCode:http.statusCode description:safe]);return;
         }
-        if(![payload isKindOfClass:NSDictionary.class]){completion(nil,parseError ?: [strongSelf errorWithCode:16 description:@"Provider response was not valid JSON."]);return;}
+        if(![payload isKindOfClass:NSDictionary.class]){diagnosticStage = @"response_parse";completion(nil,parseError ?: [strongSelf errorWithCode:16 description:@"Provider response was not valid JSON."]);return;}
+        diagnosticStage = @"response_extract";
         NSString *translated=[strongSelf extractTranslationFromPayload:payload provider:provider];
         translated=[translated stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
         if(translated.length==0){completion(nil,[strongSelf errorWithCode:17 description:@"Provider response did not contain a translation."]);return;}
