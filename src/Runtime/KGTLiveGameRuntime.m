@@ -619,7 +619,8 @@ static KGTMoveHandleView *KGTCreateMoveHandleView(void) {
 @property (nonatomic, copy) NSString *lastTranslationError;
 @property (nonatomic) KGTTranslationMode translationMode;
 @property (nonatomic, strong) NSMutableArray<NSString *> *diagnosticEntries;
-@property (nonatomic) CGPoint lastMovePoint;
+@property (nonatomic, copy) NSString *lastOCRCandidateNormalized;
+@property (nonatomic) NSUInteger ocrCandidateStableCount;
 @property (nonatomic, strong) KGTTouchProbeRecognizer *touchProbe;
 @property (nonatomic, strong) NSMutableArray<NSString *> *probeEntries;
 - (void)recordDiagnostic:(NSString *)event;
@@ -920,35 +921,34 @@ static KGTMoveHandleView *KGTCreateMoveHandleView(void) {
 
 - (void)installMoveGestureOnHandle:(UIView *)handle {
     if (!handle) return;
-    UILongPressGestureRecognizer *hold = [[UILongPressGestureRecognizer alloc]
+    UIPanGestureRecognizer *pan = [[UIPanGestureRecognizer alloc]
         initWithTarget:self action:@selector(handleFrameMove:)];
-    hold.minimumPressDuration = 0.22;
-    hold.allowableMovement = 1000.0;
-    hold.cancelsTouchesInView = NO;
-    hold.delegate = self;
-    [handle addGestureRecognizer:hold];
+    pan.minimumNumberOfTouches = 1;
+    pan.maximumNumberOfTouches = 1;
+    pan.cancelsTouchesInView = NO;
+    pan.delegate = self;
+    [handle addGestureRecognizer:pan];
 }
 
-- (void)handleFrameMove:(UILongPressGestureRecognizer *)gesture {
+- (void)handleFrameMove:(UIPanGestureRecognizer *)gesture {
     if (self.locked || !gesture.view) return;
     UIView *frameView = gesture.view.superview;
     if (frameView != self.scanFrame && frameView != self.translationFrame) return;
 
-    CGPoint current = [gesture locationInView:self.rootView];
     if (gesture.state == UIGestureRecognizerStateBegan) {
-        self.lastMovePoint = current;
         [self recordDiagnostic:frameView == self.scanFrame
             ? @"frame.move.begin region=scan" : @"frame.move.begin region=translation"];
         return;
     }
     if (gesture.state != UIGestureRecognizerStateChanged) return;
 
-    CGPoint delta = CGPointMake(current.x - self.lastMovePoint.x, current.y - self.lastMovePoint.y);
-    self.lastMovePoint = current;
+    CGPoint delta = [gesture translationInView:self.rootView];
+    if (fabs(delta.x) < 0.01 && fabs(delta.y) < 0.01) return;
     CGRect frame = frameView.frame;
     frame.origin.x += delta.x;
     frame.origin.y += delta.y;
     frameView.frame = [self clampedFrame:frame];
+    [gesture setTranslation:CGPointZero inView:self.rootView];
 
     if (frameView == self.scanFrame) {
         self.scanNormalizedRect = [self normalizedRectForFrame:frameView.frame];
@@ -1174,7 +1174,7 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
     // capture to prevent OCR from reading its own panel and toolbar text.
     BOOL wasOverlayHidden = self.rootView.hidden;
     self.rootView.hidden = YES;
-    BOOL rendered = [host drawViewHierarchyInRect:host.bounds afterScreenUpdates:NO];
+    BOOL rendered = [host drawViewHierarchyInRect:host.bounds afterScreenUpdates:YES];
     UIImage *image = rendered ? UIGraphicsGetImageFromCurrentImageContext() : nil;
     self.rootView.hidden = wasOverlayHidden;
     UIGraphicsEndImageContext();
@@ -1198,6 +1198,14 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
     UIImage *result = [UIImage imageWithCGImage:croppedImage scale:image.scale orientation:UIImageOrientationUp];
     CGImageRelease(croppedImage);
     return result;
+}
+
+- (NSString *)normalizedOCRComparisonKey:(NSString *)text {
+    NSString *folded = [[text lowercaseString] stringByFoldingWithOptions:NSDiacriticInsensitiveSearch
+                                                                    locale:[NSLocale localeWithLocaleIdentifier:@"en_US_POSIX"]];
+    NSArray<NSString *> *parts = [folded componentsSeparatedByCharactersInSet:
+        [[NSCharacterSet alphanumericCharacterSet] invertedSet]];
+    return [parts componentsJoinedByString:@""];
 }
 
 - (void)captureAndRecognize {
@@ -1246,25 +1254,62 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
             }];
 
         NSMutableArray<NSString *> *lines = [NSMutableArray array];
+        CGFloat confidenceTotal = 0.0;
+        NSUInteger acceptedLineCount = 0;
         for (KGTRecognizedText *item in ordered) {
+            if (item.confidence < 0.30) continue;
             NSString *line = [item.text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
-            if (line.length > 0) [lines addObject:line];
+            if (line.length < 2) continue;
+            [lines addObject:line];
+            confidenceTotal += item.confidence;
+            acceptedLineCount += 1;
         }
         NSString *text = [lines componentsJoinedByString:@"\n"];
         if (text.length == 0) {
+            strongSelf.lastOCRCandidateNormalized = @"";
+            strongSelf.ocrCandidateStableCount = 0;
             strongSelf.lastRecognizedText = @"";
-            [strongSelf recordDiagnostic:@"ocr.completed chars=0"];
-            [strongSelf updateOCRStatus:@"Chưa phát hiện chữ trong vùng quét"];
+            [strongSelf recordDiagnostic:@"ocr.completed chars=0 accepted_lines=0"];
+            [strongSelf updateOCRStatus:@"Chưa phát hiện chữ rõ trong vùng quét"];
             return;
         }
-        if ([text isEqualToString:strongSelf.lastRecognizedText]) {
+
+        NSString *comparisonKey = [strongSelf normalizedOCRComparisonKey:text];
+        if (comparisonKey.length == 0) {
+            strongSelf.lastOCRCandidateNormalized = @"";
+            strongSelf.ocrCandidateStableCount = 0;
+            [strongSelf updateOCRStatus:@"Đang chờ văn bản rõ hơn…"];
+            return;
+        }
+        if ([comparisonKey isEqualToString:strongSelf.lastOCRCandidateNormalized]) {
+            strongSelf.ocrCandidateStableCount = MIN(2, strongSelf.ocrCandidateStableCount + 1);
+        } else {
+            strongSelf.lastOCRCandidateNormalized = comparisonKey;
+            strongSelf.ocrCandidateStableCount = 1;
+        }
+
+        CGFloat averageConfidence = acceptedLineCount > 0
+            ? confidenceTotal / (CGFloat)acceptedLineCount : 0.0;
+        if (strongSelf.ocrCandidateStableCount < 2) {
+            [strongSelf recordDiagnostic:[NSString stringWithFormat:
+                @"ocr.candidate chars=%lu lines=%lu confidence=%.2f stable=%lu/2",
+                (unsigned long)text.length, (unsigned long)acceptedLineCount,
+                averageConfidence, (unsigned long)strongSelf.ocrCandidateStableCount]];
+            [strongSelf updateOCRStatus:@"Đã thấy chữ · đang xác nhận độ ổn định…"];
+            return;
+        }
+
+        NSString *lastAcceptedKey = [strongSelf normalizedOCRComparisonKey:strongSelf.lastRecognizedText ?: @""];
+        if ([comparisonKey isEqualToString:lastAcceptedKey]) {
             [strongSelf updateOCRStatus:@"Đang hoạt động · nội dung chưa thay đổi"];
             return;
         }
+
         strongSelf.lastRecognizedText = text;
-        [strongSelf recordDiagnostic:[NSString stringWithFormat:@"ocr.completed chars=%lu",
-            (unsigned long)text.length]];
-        [strongSelf updateOCRStatus:@"Đã nhận chữ · đang dịch…"];
+        [strongSelf recordDiagnostic:[NSString stringWithFormat:
+            @"ocr.completed chars=%lu lines=%lu confidence=%.2f stable=2/2",
+            (unsigned long)text.length, (unsigned long)acceptedLineCount, averageConfidence]];
+        [strongSelf updateOCRStatus:@"Đã xác nhận chữ · đang dịch…"];
         [strongSelf translateChangedText:text];
     }];
 }
@@ -1272,8 +1317,10 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
 - (void)translateChangedText:(NSString *)text {
     if (text.length == 0) return;
     if (self.translationInFlight) {
-        self.pendingText = text;
-        [self recordDiagnostic:@"translation.queued reason=in_flight"];
+        if (![text isEqualToString:self.pendingText]) {
+            self.pendingText = text;
+            [self recordDiagnostic:@"translation.queued reason=in_flight_latest_only"];
+        }
         return;
     }
 
@@ -1311,9 +1358,9 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
 
         NSString *pending = strongSelf.pendingText;
         strongSelf.pendingText = @"";
-        if (pending.length > 0 && ![pending isEqualToString:strongSelf.lastRecognizedText]) {
-            [strongSelf translateChangedText:pending];
-        } else if (pending.length > 0) {
+        if (pending.length > 0 &&
+            ![pending isEqualToString:text] &&
+            [pending isEqualToString:strongSelf.lastRecognizedText]) {
             [strongSelf translateChangedText:pending];
         }
     }];

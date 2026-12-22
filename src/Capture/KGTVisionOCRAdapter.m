@@ -54,6 +54,9 @@ NSString * const KGTVisionOCRAdapterErrorDomain = @"com.kyo.gametranslator.visio
         VNRecognizeTextRequest *request = [[VNRecognizeTextRequest alloc] init];
         request.recognitionLevel = VNRequestTextRecognitionLevelAccurate;
         request.usesLanguageCorrection = YES;
+        if (@available(iOS 16.0, *)) {
+            request.automaticallyDetectsLanguage = YES;
+        }
         request.minimumTextHeight = 0.012;
 
         if (preferredLanguages.count > 0) {
