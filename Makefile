@@ -16,6 +16,7 @@ KyoGameTranslator_FILES = \
 	src/Runtime/KGTLiveGameRuntime.m \
 	src/Core/KGTTranslationPipeline.m \
 	src/Capture/KGTRecognizedText.m \
+	src/Capture/KGTChoiceRegionDetector.m \
 	src/Capture/KGTVisionOCRAdapter.m \
 	src/Capture/KGTImageTranslationCoordinator.m \
 	src/Core/KGTTranslationService.m \
