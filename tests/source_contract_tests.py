@@ -464,16 +464,21 @@ class LiveGameRuntimeTests(unittest.TestCase):
         self.assertIn('targetLanguage:@"vi"', self.runtime)
         self.assertIn("KGTTranslationModeQuick", self.runtime)
 
-    def test_hybrid_partial_translation_keeps_request_open_until_final(self):
+    def test_hybrid_late_refinement_cannot_clear_a_newer_request(self):
         start = self.runtime.index("- (void)translateChangedText:")
         end = self.runtime.index("- (NSString *)diagnosticSummaryForError:", start)
         translate = self.runtime[start:end]
-        partial_guard = translate.index("if (!isFinal)")
-        release_slot = translate.index("strongSelf.translationInFlight = NO;")
-        self.assertLess(partial_guard, release_slot)
-        self.assertIn("translation.awaiting_final", translate)
+        self.assertIn("BOOL ownsActiveSlot", translate)
+        self.assertIn("isEqualToString:requestID", translate)
         self.assertIn("translation.partial", translate)
-        self.assertIn("strongSelf.pendingText", translate)
+        self.assertIn("translation.slot_released", translate)
+        self.assertIn("translation.slot_not_owned", translate)
+        release_guard = translate.index("if (ownsActiveSlot)")
+        release_slot = translate.index("strongSelf.translationInFlight = NO;", release_guard)
+        self.assertGreater(release_slot, release_guard)
+        pending_guard = translate.index("if (ownsActiveSlot)", release_slot)
+        pending_read = translate.index("NSString *pending = strongSelf.pendingText;", pending_guard)
+        self.assertGreater(pending_read, pending_guard)
 
     def test_lock_only_hides_editing_handles_and_toolbar(self):
         self.assertIn("unlockFromBubble", self.runtime)
