@@ -180,7 +180,8 @@ class OCRContractTests(unittest.TestCase):
         self.assertIn("translation.failed request=", runtime)
         self.assertIn("diagnosticSummaryForError:", runtime)
         self.assertIn("diagnosticEntries.count > 500", runtime)
-        self.assertIn("OCR text, translated text and request bodies are excluded", runtime)
+        self.assertIn("API keys, OCR text and request bodies are not included", runtime)
+        self.assertIn("translated text is omitted and error descriptions are sanitized", runtime)
 
     def test_live_overlay_displays_accepted_ocr_text_before_translation_finishes(self):
         runtime = source("src/Runtime/KGTLiveGameRuntime.m")
@@ -326,7 +327,7 @@ class ImageImportUITests(unittest.TestCase):
         self.assertIn("action=keep_last_accepted", runtime)
         self.assertNotIn('strongSelf.lastRecognizedText = @"";', runtime)
         self.assertIn("elapsed_ms=%.0f", runtime)
-        self.assertIn("translation.dequeued wait_ms=%.0f chars=%lu", runtime)
+        self.assertIn("translation.dequeued after_request=%@ wait_ms=%.0f chars=%lu", runtime)
 
 
 class DemoHostTests(unittest.TestCase):
