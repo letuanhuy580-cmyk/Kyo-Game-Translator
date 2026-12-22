@@ -263,9 +263,15 @@ static KGTMoveHandleView *KGTCreateMoveHandleView(void) {
 }
 
 - (void)setOCRStatus:(NSString *)status recognizedText:(NSString *)text {
-    (void)status;
-    (void)text;
-    // OCR diagnostics belong in the Menu, never over the game scene.
+    NSString *recognized = [text stringByTrimmingCharactersInSet:
+        NSCharacterSet.whitespaceAndNewlineCharacterSet] ?: @"";
+    self.sourceLabel.text = recognized.length > 0
+        ? [NSString stringWithFormat:@"OCR: %@", recognized]
+        : @"";
+    self.sourceLabel.hidden = recognized.length == 0;
+    self.sourceLabel.accessibilityLabel = recognized.length > 0
+        ? [NSString stringWithFormat:@"Văn bản nhận diện: %@", recognized]
+        : (status.length > 0 ? status : @"Chưa nhận diện được văn bản");
 }
 
 - (void)setTranslation:(NSString *)text {
@@ -1316,6 +1322,8 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
             @"ocr.completed chars=%lu lines=%lu confidence=%.2f stable=2/2",
             (unsigned long)text.length, (unsigned long)acceptedLineCount, averageConfidence]];
         [strongSelf updateOCRStatus:@"Đã xác nhận chữ · đang dịch…"];
+        [strongSelf.translationFrame setOCRStatus:@"Đã nhận diện" recognizedText:text];
+        [strongSelf.translationFrame setTranslation:@"Đang dịch…"];
         [strongSelf translateChangedText:text];
     }];
 }
@@ -1367,6 +1375,7 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
                     @"translation.failed mode=%@ domain=%@ code=%ld elapsed_ms=%.0f",
                     modeKey, error.domain ?: @"unknown", (long)error.code, elapsedMs]];
                 strongSelf.lastTranslationError = error.localizedDescription ?: @"Kiểm tra cấu hình dịch vụ";
+                [strongSelf.translationFrame setTranslation:@"Không dịch được · mở Menu xem lỗi"];
                 [strongSelf refreshMenuDiagnostics];
                 [strongSelf updateOCRStatus:@"OCR đã chạy · Dịch chưa thành công; mở Menu để xem lỗi"];
             }
