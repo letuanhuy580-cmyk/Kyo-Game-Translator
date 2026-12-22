@@ -446,14 +446,34 @@ class LiveGameRuntimeTests(unittest.TestCase):
         self.assertIn("[host drawViewHierarchyInRect:host.bounds afterScreenUpdates:NO]", self.runtime)
         self.assertIn("cropImage:snapshot toHostRect:sourceRect", self.runtime)
         self.assertIn("recognizeTextInImage:crop", self.runtime)
-        self.assertIn("hide it briefly during", self.runtime)
-        self.assertIn("self.rootView.hidden = YES", self.runtime)
+        self.assertIn("Exclude the in-hierarchy overlay", self.runtime)
+        self.assertIn("[CATransaction begin]", self.runtime)
+        self.assertIn("[CATransaction setDisableActions:YES]", self.runtime)
+        capture_start = self.runtime.index("- (UIImage *)snapshotOfHostWindow")
+        capture_end = self.runtime.index("- (UIImage *)cropImage:", capture_start)
+        capture = self.runtime[capture_start:capture_end]
+        hide = capture.index("self.rootView.hidden = YES")
+        restore = capture.index("self.rootView.hidden = wasOverlayHidden")
+        commit = capture.index("[CATransaction commit]")
+        self.assertLess(hide, restore)
+        self.assertLess(restore, commit)
 
     def test_translation_runs_only_when_recognized_text_changes(self):
         self.assertIn("isEqualToString:strongSelf.lastRecognizedText", self.runtime)
         self.assertIn("translateChangedText:text", self.runtime)
         self.assertIn('targetLanguage:@"vi"', self.runtime)
         self.assertIn("KGTTranslationModeQuick", self.runtime)
+
+    def test_hybrid_partial_translation_keeps_request_open_until_final(self):
+        start = self.runtime.index("- (void)translateChangedText:")
+        end = self.runtime.index("- (NSString *)diagnosticSummaryForError:", start)
+        translate = self.runtime[start:end]
+        partial_guard = translate.index("if (!isFinal)")
+        release_slot = translate.index("strongSelf.translationInFlight = NO;")
+        self.assertLess(partial_guard, release_slot)
+        self.assertIn("translation.awaiting_final", translate)
+        self.assertIn("translation.partial", translate)
+        self.assertIn("strongSelf.pendingText", translate)
 
     def test_lock_only_hides_editing_handles_and_toolbar(self):
         self.assertIn("unlockFromBubble", self.runtime)
