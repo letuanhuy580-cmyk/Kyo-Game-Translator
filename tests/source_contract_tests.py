@@ -170,6 +170,15 @@ class OCRContractTests(unittest.TestCase):
         self.assertIn("image supplied by the caller", self.ocr_header)
 
 
+    def test_live_overlay_displays_accepted_ocr_text_before_translation_finishes(self):
+        runtime = source("src/Runtime/KGTLiveGameRuntime.m")
+        self.assertIn('self.sourceLabel.text = [NSString stringWithFormat:@"OCR: %@", recognized];', runtime)
+        self.assertIn("self.sourceLabel.hidden = recognized.length == 0;", runtime)
+        self.assertIn('[strongSelf.translationFrame setOCRStatus:@"Đã nhận diện" recognizedText:text];', runtime)
+        self.assertIn('[strongSelf.translationFrame setTranslation:@"Đang dịch…"];', runtime)
+        self.assertIn('[strongSelf.translationFrame setTranslation:@"Không dịch được · mở Menu xem lỗi"];', runtime)
+
+
 class ImageTranslationCoordinatorTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
