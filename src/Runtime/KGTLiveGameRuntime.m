@@ -1339,7 +1339,7 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
             strongSelf.lastOCRCandidateNormalized = @"";
             strongSelf.ocrCandidateStableCount = 0;
             [strongSelf recordDiagnostic:[NSString stringWithFormat:
-                @"ocr.no_text request=%@ raw=%lu low_conf=%lu short=%lu reason=all_candidates_filtered",
+                @"ocr.no_text request=%@ raw=%lu low_conf=%lu short=%lu action=keep_last_accepted reason=all_candidates_filtered",
                 requestID, (unsigned long)(results ?: @[]).count,
                 (unsigned long)lowConfidenceCount, (unsigned long)emptyLineCount]];
             [strongSelf updateOCRStatus:@"Khung hình tạm thời chưa thấy chữ · giữ bản dịch gần nhất"];
@@ -1546,7 +1546,7 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
         arrayByAddingObjectsFromArray:self.probeEntries ?: @[]];
     NSString *body = entries.count > 0 ? [entries componentsJoinedByString:@"\n"] : @"No diagnostic events recorded.";
     return [NSString stringWithFormat:
-        @"Kyo Game Translator diagnostic log v2\nSession IDs and request IDs correlate OCR/capture/translation stages. API keys, OCR text, translated text and request bodies are excluded; error descriptions are sanitized. Touch log records only hit-test decision, view class and coordinates, plus gesture recognizer class and state.\n%@", body];
+        @"Kyo Game Translator diagnostic log v2\nSession IDs and request IDs correlate OCR/capture/translation stages. API keys, OCR text and request bodies are not included; translated text is omitted and error descriptions are sanitized. Touch log records only hit-test decision, view class and coordinates, plus gesture recognizer class and state.\n%@", body];
 }
 
 - (void)detach {
