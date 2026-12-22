@@ -1413,7 +1413,8 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
     }
 
     self.translationInFlight = YES;
-    self.translationStartedAt = NSProcessInfo.processInfo.systemUptime;
+    NSTimeInterval requestStartedAt = NSProcessInfo.processInfo.systemUptime;
+    self.translationStartedAt = requestStartedAt;
     NSString *requestID = [NSString stringWithFormat:@"T%04lu", (unsigned long)++self.translationRequestSequence];
     self.activeTranslationRequestIdentifier = requestID;
     NSString *modeKey = self.translationMode == KGTTranslationModeAIContext
@@ -1431,14 +1432,14 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
         typeof(self) strongSelf = weakSelf;
         if (!strongSelf) return;
 
-        NSTimeInterval elapsedMs = strongSelf.translationStartedAt > 0
-            ? MAX(0.0, (NSProcessInfo.processInfo.systemUptime - strongSelf.translationStartedAt) * 1000.0)
-            : 0.0;
+        NSTimeInterval elapsedMs = MAX(0.0,
+            (NSProcessInfo.processInfo.systemUptime - requestStartedAt) * 1000.0);
         BOOL isCurrentText = [text isEqualToString:strongSelf.lastRecognizedText];
+        BOOL ownsActiveSlot = [strongSelf.activeTranslationRequestIdentifier isEqualToString:requestID];
 
-        // Hybrid mode intentionally sends a Quick draft (isFinal == NO) before
-        // its contextual refinement. Keep this request in-flight until the
-        // final callback so newer OCR text remains queued behind the same job.
+        // Hybrid mode may deliver a Quick draft first and a refinement later.
+        // Only the request that still owns the active slot may release it.
+        // A late refinement from an older request must never clear a newer one.
         if (isCurrentText) {
             if (translatedText.length > 0) {
                 [strongSelf recordDiagnostic:[NSString stringWithFormat:
@@ -1467,32 +1468,40 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
                 requestID, isFinal ? 1 : 0, elapsedMs]];
         }
 
-        // A non-final callback is only an early display update. It must not
-        // release the single-flight slot or dequeue newer OCR text yet.
-        if (!isFinal) {
+        // The first useful callback (Quick draft or a final result) frees the
+        // foreground slot. Refinement may continue in the background, but it
+        // no longer blocks newer OCR text from starting its own translation.
+        // Request-ID ownership prevents that later callback from clearing a
+        // different request that has since become active.
+        if (ownsActiveSlot) {
+            strongSelf.translationInFlight = NO;
+            strongSelf.translationStartedAt = 0;
+            strongSelf.activeTranslationRequestIdentifier = @"";
             [strongSelf recordDiagnostic:[NSString stringWithFormat:
-                @"translation.awaiting_final request=%@ pending=%d elapsed_ms=%.0f",
-                requestID, strongSelf.pendingText.length > 0 ? 1 : 0, elapsedMs]];
-            return;
+                @"translation.slot_released request=%@ stage=%@",
+                requestID, isFinal ? @"final" : @"quick_partial"]];
+        } else {
+            [strongSelf recordDiagnostic:[NSString stringWithFormat:
+                @"translation.slot_not_owned request=%@ active_request=%@ final=%d",
+                requestID, strongSelf.activeTranslationRequestIdentifier ?: @"none",
+                isFinal ? 1 : 0]];
         }
 
-        strongSelf.translationInFlight = NO;
-        strongSelf.translationStartedAt = 0;
-        strongSelf.activeTranslationRequestIdentifier = @"";
-
-        NSString *pending = strongSelf.pendingText;
-        NSTimeInterval pendingWaitMs = strongSelf.pendingTranslationQueuedAt > 0
-            ? MAX(0.0, (NSProcessInfo.processInfo.systemUptime - strongSelf.pendingTranslationQueuedAt) * 1000.0)
-            : 0.0;
-        strongSelf.pendingText = @"";
-        strongSelf.pendingTranslationQueuedAt = 0;
-        if (pending.length > 0 &&
-            ![pending isEqualToString:text] &&
-            [pending isEqualToString:strongSelf.lastRecognizedText]) {
-            [strongSelf recordDiagnostic:[NSString stringWithFormat:
-                @"translation.dequeued after_request=%@ wait_ms=%.0f chars=%lu",
-                requestID, pendingWaitMs, (unsigned long)pending.length]];
-            [strongSelf translateChangedText:pending];
+        if (ownsActiveSlot) {
+            NSString *pending = strongSelf.pendingText;
+            NSTimeInterval pendingWaitMs = strongSelf.pendingTranslationQueuedAt > 0
+                ? MAX(0.0, (NSProcessInfo.processInfo.systemUptime - strongSelf.pendingTranslationQueuedAt) * 1000.0)
+                : 0.0;
+            strongSelf.pendingText = @"";
+            strongSelf.pendingTranslationQueuedAt = 0;
+            if (pending.length > 0 &&
+                ![pending isEqualToString:text] &&
+                [pending isEqualToString:strongSelf.lastRecognizedText]) {
+                [strongSelf recordDiagnostic:[NSString stringWithFormat:
+                    @"translation.dequeued after_request=%@ wait_ms=%.0f chars=%lu",
+                    requestID, pendingWaitMs, (unsigned long)pending.length]];
+                [strongSelf translateChangedText:pending];
+            }
         }
     }];
 }
