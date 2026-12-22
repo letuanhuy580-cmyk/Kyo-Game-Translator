@@ -288,6 +288,13 @@ class ImageImportUITests(unittest.TestCase):
         self.assertIn("ocrCandidateStableCount < 2", runtime)
         self.assertIn("ocr.candidate chars=%lu", runtime)
 
+    def test_transient_empty_ocr_does_not_invalidate_the_last_accepted_text(self):
+        runtime = source("src/Runtime/KGTLiveGameRuntime.m")
+        self.assertIn("ocr.empty transient=keep_last_accepted", runtime)
+        self.assertNotIn('strongSelf.lastRecognizedText = @"";', runtime)
+        self.assertIn("elapsed_ms=%.0f", runtime)
+        self.assertIn("translation.dequeued wait_ms=%.0f chars=%lu", runtime)
+
 
 class DemoHostTests(unittest.TestCase):
     @classmethod
