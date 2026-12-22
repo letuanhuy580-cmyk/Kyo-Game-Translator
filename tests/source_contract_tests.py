@@ -288,6 +288,16 @@ class ImageImportUITests(unittest.TestCase):
         self.assertIn("ocrCandidateStableCount < 2", runtime)
         self.assertIn("ocr.candidate chars=%lu", runtime)
 
+    def test_choice_region_detector_is_built_and_capture_avoids_forced_screen_update(self):
+        runtime = source("src/Runtime/KGTLiveGameRuntime.m")
+        makefile = source("Makefile")
+        detector = source("src/Capture/KGTChoiceRegionDetector.m")
+        self.assertIn("afterScreenUpdates:NO", runtime)
+        self.assertIn("src/Capture/KGTChoiceRegionDetector.m", makefile)
+        self.assertIn("candidate.count >= 2", detector)
+        self.assertIn("candidate.count / 3.0", detector)
+        self.assertIn("normalizedBoundingBox", detector)
+
     def test_transient_empty_ocr_does_not_invalidate_the_last_accepted_text(self):
         runtime = source("src/Runtime/KGTLiveGameRuntime.m")
         self.assertIn("ocr.empty transient=keep_last_accepted", runtime)
