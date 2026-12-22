@@ -1,4 +1,5 @@
 #import <UIKit/UIKit.h>
+#import <UIKit/UIGestureRecognizerSubclass.h>
 #import <math.h>
 #import "../Capture/KGTVisionOCRAdapter.h"
 #import "../Capture/KGTRecognizedText.h"
@@ -354,6 +355,8 @@ static KGTMoveHandleView *KGTCreateMoveHandleView(void) {
 @property (nonatomic, copy) void (^touchDiagnosticHandler)(NSString *entry);
 @property (nonatomic) NSTimeInterval lastTouchDiagnosticTimestamp;
 @property (nonatomic) NSUInteger touchDiagnosticCount;
+- (BOOL)isInsideInteractiveModal:(nullable UIView *)view;
+- (NSString *)diagnosticChainForView:(nullable UIView *)view;
 - (void)recordTouchDecision:(NSString *)decision
                   candidate:(nullable UIView *)candidate
                       point:(CGPoint)point
@@ -507,6 +510,81 @@ static KGTMoveHandleView *KGTCreateMoveHandleView(void) {
     return nil;
 }
 
+
+    // The overlay is a subview of the game's controller view, so a touch on a Kyo
+    // handle would otherwise bubble up the responder chain into the game. Stop it
+    // here. Gesture recognizers on the handles receive touches independently.
+    - (void)touchesBegan:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
+        (void)touches;
+        (void)event;
+    }
+
+    - (void)touchesMoved:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
+        (void)touches;
+        (void)event;
+    }
+
+    - (void)touchesEnded:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
+        (void)touches;
+        (void)event;
+    }
+
+    - (void)touchesCancelled:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
+        (void)touches;
+        (void)event;
+    }
+
+@end
+
+#pragma mark - Passive touch probe
+
+// Observes the host window's touches without swizzling. It never recognizes,
+// never cancels or delays view touches, and neither prevents nor is prevented
+// by the game's own recognizers.
+@interface KGTTouchProbeRecognizer : UIGestureRecognizer
+@property (nonatomic, copy) void (^touchFinishedHandler)(UITouch *touch);
+@end
+
+@implementation KGTTouchProbeRecognizer
+
+- (instancetype)init {
+    self = [super initWithTarget:nil action:NULL];
+    if (self) {
+        self.cancelsTouchesInView = NO;
+        self.delaysTouchesBegan = NO;
+        self.delaysTouchesEnded = NO; // UIKit's default is YES.
+    }
+    return self;
+}
+
+- (BOOL)canPreventGestureRecognizer:(UIGestureRecognizer *)preventedGestureRecognizer {
+    (void)preventedGestureRecognizer;
+    return NO;
+}
+
+- (BOOL)canBePreventedByGestureRecognizer:(UIGestureRecognizer *)preventingGestureRecognizer {
+    (void)preventingGestureRecognizer;
+    return NO;
+}
+
+- (void)touchesEnded:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
+    [self reportFinishedTouches:touches event:event];
+}
+
+- (void)touchesCancelled:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
+    [self reportFinishedTouches:touches event:event];
+}
+
+- (void)reportFinishedTouches:(NSSet<UITouch *> *)touches event:(UIEvent *)event {
+    for (UITouch *touch in touches) {
+        if (self.touchFinishedHandler) self.touchFinishedHandler(touch);
+    }
+    for (UITouch *touch in [event touchesForGestureRecognizer:self]) {
+        if (touch.phase != UITouchPhaseEnded && touch.phase != UITouchPhaseCancelled) return;
+    }
+    self.state = UIGestureRecognizerStateFailed;
+}
+
 @end
 
 #pragma mark - Live game runtime
@@ -542,6 +620,8 @@ static KGTMoveHandleView *KGTCreateMoveHandleView(void) {
 @property (nonatomic) KGTTranslationMode translationMode;
 @property (nonatomic, strong) NSMutableArray<NSString *> *diagnosticEntries;
 @property (nonatomic) CGPoint lastMovePoint;
+@property (nonatomic, strong) KGTTouchProbeRecognizer *touchProbe;
+@property (nonatomic, strong) NSMutableArray<NSString *> *probeEntries;
 - (void)recordDiagnostic:(NSString *)event;
 - (NSString *)diagnosticLogText;
 @end
@@ -569,6 +649,7 @@ static KGTMoveHandleView *KGTCreateMoveHandleView(void) {
         _lastTranslationError = @"";
         _translationMode = KGTTranslationModeQuick;
         _diagnosticEntries = [NSMutableArray array];
+        _probeEntries = [NSMutableArray array];
         _scanning = YES;
     }
     return self;
@@ -636,9 +717,51 @@ static KGTMoveHandleView *KGTCreateMoveHandleView(void) {
     [self buildOverlay];
     [self updateFrameLayout];
     [self setLocked:NO];
-    [self recordDiagnostic:@"overlay.attach.success routing=same-window pointInside=interactive-only"];
+    [self installTouchProbeOnWindow:hostWindow];
+    [self recordDiagnostic:@"overlay.attach.success routing=same-window pointInside=interactive-only probe=window-passive"];
     [self startCaptureTimer];
     return YES;
+}
+
+
+- (void)installTouchProbeOnWindow:(UIWindow *)window {
+    [self.touchProbe.view removeGestureRecognizer:self.touchProbe];
+    KGTTouchProbeRecognizer *probe = [[KGTTouchProbeRecognizer alloc] init];
+    __weak typeof(self) weakSelf = self;
+    probe.touchFinishedHandler = ^(UITouch *touch) {
+        [weakSelf recordProbedTouch:touch];
+    };
+    [window addGestureRecognizer:probe];
+    self.touchProbe = probe;
+}
+
+// One line per finished touch, saying which view UIKit actually routed it to.
+// Kept in its own ring so gameplay taps cannot push the attach lines out.
+- (void)recordProbedTouch:(UITouch *)touch {
+    KGTLiveOverlayRootView *overlay = self.rootView;
+    UIView *view = touch.view;
+    // A full-screen Kyo screen takes the overlay off the window; skip those touches.
+    if (!overlay.window || [overlay isInsideInteractiveModal:view]) return;
+
+    NSMutableArray<NSString *> *recognized = [NSMutableArray array];
+    for (UIGestureRecognizer *recognizer in touch.gestureRecognizers) {
+        UIGestureRecognizerState state = recognizer.state;
+        if (recognizer == self.touchProbe ||
+            (state != UIGestureRecognizerStateBegan && state != UIGestureRecognizerStateChanged &&
+             state != UIGestureRecognizerStateEnded)) continue;
+        [recognized addObject:[NSString stringWithFormat:@"%@ (cancels=%d)",
+            NSStringFromClass(recognizer.class), recognizer.cancelsTouchesInView ? 1 : 0]];
+    }
+
+    CGPoint point = [touch locationInView:overlay];
+    [self.probeEntries addObject:[NSString stringWithFormat:
+        @"probe.touch owner=%@ phase=%@ t=%.1f x=%.0f y=%.0f view=%@ recognized=%@",
+        view && [view isDescendantOfView:overlay] ? @"kyo" : @"game",
+        touch.phase == UITouchPhaseCancelled ? @"cancelled" : @"ended",
+        touch.timestamp, point.x, point.y,
+        [overlay diagnosticChainForView:view],
+        recognized.count > 0 ? [recognized componentsJoinedByString:@","] : @"none"]];
+    if (self.probeEntries.count > 30) [self.probeEntries removeObjectAtIndex:0];
 }
 
 - (void)buildOverlay {
@@ -1214,14 +1337,17 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
 }
 
 - (NSString *)diagnosticLogText {
-    NSArray<NSString *> *entries = [self.diagnosticEntries copy] ?: @[];
+    NSArray<NSString *> *entries = [(self.diagnosticEntries ?: @[])
+        arrayByAddingObjectsFromArray:self.probeEntries ?: @[]];
     NSString *body = entries.count > 0 ? [entries componentsJoinedByString:@"\n"] : @"No diagnostic events recorded.";
-    return [NSString stringWithFormat:@"Kyo Game Translator diagnostic log\nAPI keys, OCR text and request bodies are not included. Touch log records only hit-test decision, view class and coordinates.\n%@", body];
+    return [NSString stringWithFormat:@"Kyo Game Translator diagnostic log\nAPI keys, OCR text and request bodies are not included. Touch log records only hit-test decision, view class and coordinates, plus gesture recognizer class and state.\n%@", body];
 }
 
 - (void)detach {
     [self.captureTimer invalidate];
     self.captureTimer = nil;
+    [self.touchProbe.view removeGestureRecognizer:self.touchProbe];
+    self.touchProbe = nil;
     UIViewController *childController = self.rootController;
     if (childController.parentViewController) {
         [childController willMoveToParentViewController:nil];
