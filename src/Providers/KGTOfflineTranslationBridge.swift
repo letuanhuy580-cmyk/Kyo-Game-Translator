@@ -1,12 +1,10 @@
 import Foundation
-import NaturalLanguage
 import Translation
 import SwiftUI
 import UIKit
 
 private enum KGTOfflineBridgeError: LocalizedError {
     case requiresIOS18
-    case cannotDetectSource
     case unsupportedLanguagePair
     case noActiveWindow
 
@@ -14,8 +12,6 @@ private enum KGTOfflineBridgeError: LocalizedError {
         switch self {
         case .requiresIOS18:
             return "Dịch ngoại tuyến bằng Apple Translation cần iOS 18 trở lên."
-        case .cannotDetectSource:
-            return "Không nhận diện được ngôn ngữ nguồn. Hãy quét đoạn văn bản dài và rõ hơn."
         case .unsupportedLanguagePair:
             return "Apple Translation chưa hỗ trợ cặp ngôn ngữ này trên thiết bị."
         case .noActiveWindow:
@@ -28,7 +24,6 @@ private enum KGTOfflineBridgeError: LocalizedError {
 @MainActor
 private struct KGTOfflineTranslationTaskView: View {
     let text: String
-    let source: Locale.Language
     let target: Locale.Language
     let completion: (String?, String?) -> Void
 
@@ -37,13 +32,15 @@ private struct KGTOfflineTranslationTaskView: View {
     var body: some View {
         Color.clear
             .frame(width: 1, height: 1)
-            .translationTask(source: source, target: target) { session in
+            .translationTask(source: nil, target: target) { session in
                 guard !didComplete else { return }
                 do {
                     let response = try await session.translate(text)
+                    guard !didComplete else { return }
                     didComplete = true
                     completion(response.targetText, nil)
                 } catch {
+                    guard !didComplete else { return }
                     didComplete = true
                     completion(nil, error.localizedDescription)
                 }
@@ -53,9 +50,39 @@ private struct KGTOfflineTranslationTaskView: View {
 
 @available(iOS 18.0, *)
 @MainActor
+private final class KGTOfflineTranslationTaskOwner {
+    private var completion: (String?, String?) -> Void
+    private var didFinish = false
+    var controller: UIViewController?
+    var timeoutTask: Task<Void, Never>?
+
+    init(completion: @escaping (String?, String?) -> Void) {
+        self.completion = completion
+    }
+
+    func finish(_ translatedText: String?, errorMessage: String?) {
+        guard !didFinish else { return }
+        didFinish = true
+        timeoutTask?.cancel()
+        timeoutTask = nil
+
+        if let controller = self.controller {
+            controller.willMove(toParent: nil)
+            controller.view.removeFromSuperview()
+            controller.removeFromParent()
+            self.controller = nil
+        }
+
+        let callback = completion
+        completion = { _, _ in }
+        callback(translatedText, errorMessage)
+    }
+}
+
+@available(iOS 18.0, *)
+@MainActor
 private func kgtStartTranslationTask(
     text: String,
-    source: Locale.Language,
     target: Locale.Language,
     completion: @escaping (String?, String?) -> Void
 ) throws {
@@ -69,23 +96,16 @@ private func kgtStartTranslationTask(
         throw KGTOfflineBridgeError.noActiveWindow
     }
 
-    var taskController: UIHostingController<KGTOfflineTranslationTaskView>?
+    let owner = KGTOfflineTranslationTaskOwner(completion: completion)
     let taskView = KGTOfflineTranslationTaskView(
         text: text,
-        source: source,
         target: target
     ) { translatedText, errorMessage in
-        if let controller = taskController {
-            controller.willMove(toParent: nil)
-            controller.view.removeFromSuperview()
-            controller.removeFromParent()
-            taskController = nil
-        }
-        completion(translatedText, errorMessage)
+        owner.finish(translatedText, errorMessage: errorMessage)
     }
 
     let controller = UIHostingController(rootView: taskView)
-    taskController = controller
+    owner.controller = controller
     controller.view.backgroundColor = .clear
     controller.view.frame = CGRect(x: 1, y: 1, width: 1, height: 1)
     controller.view.alpha = 0.01
@@ -98,6 +118,16 @@ private func kgtStartTranslationTask(
     parentController.addChild(controller)
     parentController.view.addSubview(controller.view)
     controller.didMove(toParent: parentController)
+
+    // Never leave the caller waiting if the Translation task never becomes ready.
+    owner.timeoutTask = Task { @MainActor in
+        try? await Task.sleep(nanoseconds: 30_000_000_000)
+        guard !Task.isCancelled else { return }
+        owner.finish(
+            nil,
+            errorMessage: "Apple Translation không phản hồi sau 30 giây. Hãy kiểm tra gói ngôn ngữ hoặc thử lại."
+        )
+    }
 }
 
 public typealias KGTOfflineBridgeCallback =
@@ -131,28 +161,15 @@ public func KGTOfflineTranslate(
                 throw KGTOfflineBridgeError.requiresIOS18
             }
 
-            let recognizer = NLLanguageRecognizer()
-            recognizer.processString(text)
-            guard let sourceCode = recognizer.dominantLanguage?.rawValue,
-                  !sourceCode.isEmpty,
-                  sourceCode != "und" else {
-                throw KGTOfflineBridgeError.cannotDetectSource
-            }
-
-            let source = Locale.Language(identifier: sourceCode)
             let target = Locale.Language(identifier: targetCode)
             let availability = LanguageAvailability()
-            let status = await availability.status(from: source, to: target)
+            // Let Apple identify the source from the whole OCR sample instead of
+            // forcing a noisy single-label guess from a partial string.
+            let status = try await availability.status(for: text, to: target)
 
             switch status {
             case .installed, .supported:
-                // SwiftUI's translationTask provides the TranslationSession and
-                // can ask permission to download a missing language pack.
-                try kgtStartTranslationTask(
-                    text: text,
-                    source: source,
-                    target: target
-                ) { translatedText, errorMessage in
+                try kgtStartTranslationTask(text: text, target: target) { translatedText, errorMessage in
                     if let translatedText, !translatedText.isEmpty {
                         translatedText.withCString { callback(context, $0, nil) }
                     } else {

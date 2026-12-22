@@ -280,6 +280,13 @@ class ImageImportUITests(unittest.TestCase):
             with self.subTest(path=path):
                 self.assertIn(path, self.makefile)
 
+    def test_live_ocr_uses_automatic_language_and_stabilizes_text(self):
+        self.assertIn("automaticallyDetectsLanguage = YES", source("src/Capture/KGTVisionOCRAdapter.m"))
+        self.assertIn("item.confidence < 0.30", self.runtime)
+        self.assertIn("lastOCRCandidateNormalized", self.runtime)
+        self.assertIn("ocrCandidateStableCount < 2", self.runtime)
+        self.assertIn("ocr.candidate chars=%lu", self.runtime)
+
 
 class DemoHostTests(unittest.TestCase):
     @classmethod
@@ -497,11 +504,14 @@ class LiveGameRuntimeTests(unittest.TestCase):
         self.assertIn('view == modalRoot || [view isDescendantOfView:modalRoot]', self.runtime)
         self.assertIn('self.rootView.interactiveModalView = navigation.view', self.runtime)
 
-    def test_frames_have_hold_to_move_grips_in_addition_to_corner_resize(self):
+    def test_frames_use_immediate_pan_for_move_and_resize(self):
         self.assertIn("KGTMoveHandleView", self.runtime)
         self.assertIn("installMoveGestureOnHandle:", self.runtime)
-        self.assertIn("minimumPressDuration = 0.22", self.runtime)
-        self.assertIn("handleFrameMove:", self.runtime)
+        self.assertIn("UIPanGestureRecognizer *pan", self.runtime)
+        self.assertIn("maximumNumberOfTouches = 1", self.runtime)
+        self.assertIn("handleFrameMove:(UIPanGestureRecognizer *)gesture", self.runtime)
+        self.assertIn("[gesture setTranslation:CGPointZero inView:self.rootView]", self.runtime)
+        self.assertNotIn("minimumPressDuration = 0.22", self.runtime)
         self.assertIn("self.moveHandle.hidden = !value", self.runtime)
 
     def test_runtime_exports_privacy_safe_diagnostic_log(self):
@@ -635,9 +645,11 @@ class OfflineTranslationContractTests(unittest.TestCase):
         self.assertIn("weak_import", self.bridge_header)
         self.assertIn("KGTOfflineTranslate", self.provider)
         self.assertIn("LanguageAvailability()", self.bridge)
-        self.assertIn("translationTask(source: source, target: target)", self.bridge)
+        self.assertIn("status(for: text, to: target)", self.bridge)
+        self.assertIn("translationTask(source: nil, target: target)", self.bridge)
         self.assertIn("UIHostingController", self.bridge)
-        self.assertIn("NLLanguageRecognizer", self.bridge)
+        self.assertIn("30_000_000_000", self.bridge)
+        self.assertNotIn("NLLanguageRecognizer", self.bridge)
         self.assertIn('@_cdecl("KGTOfflineTranslate")', self.bridge)
 
     def test_offline_translation_never_falls_through_to_api_key_or_http(self):
@@ -650,7 +662,8 @@ class OfflineTranslationContractTests(unittest.TestCase):
 
     def test_supported_missing_language_packs_use_system_download_flow(self):
         self.assertIn("case .installed, .supported", self.bridge)
-        self.assertIn("translationTask(source: source, target: target)", self.bridge)
+        self.assertIn("status(for: text, to: target)", self.bridge)
+        self.assertIn("translationTask(source: nil, target: target)", self.bridge)
         self.assertIn("unsupportedLanguagePair", self.bridge)
         self.assertIn("không tự chuyển sang API", self.manager)
         self.assertIn("activateOfflineTranslation", self.manager)
