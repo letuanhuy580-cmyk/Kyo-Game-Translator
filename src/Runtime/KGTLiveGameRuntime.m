@@ -1415,6 +1415,13 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
         self.activeTranslationRequestIdentifier = @"";
     }
 
+    NSUInteger cancelledProviderCount = [self.translationService cancelPendingTranslations];
+    if (cancelledProviderCount > 0) {
+        [self recordDiagnostic:[NSString stringWithFormat:
+            @"translation.cancelled_stale providers=%lu",
+            (unsigned long)cancelledProviderCount]];
+    }
+
     self.translationInFlight = YES;
     NSTimeInterval requestStartedAt = NSProcessInfo.processInfo.systemUptime;
     self.translationStartedAt = requestStartedAt;
