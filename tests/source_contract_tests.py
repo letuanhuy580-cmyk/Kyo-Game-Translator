@@ -172,7 +172,8 @@ class OCRContractTests(unittest.TestCase):
 
     def test_live_overlay_displays_accepted_ocr_text_before_translation_finishes(self):
         runtime = source("src/Runtime/KGTLiveGameRuntime.m")
-        self.assertIn('self.sourceLabel.text = [NSString stringWithFormat:@"OCR: %@", recognized];', runtime)
+        self.assertIn('self.sourceLabel.text = recognized.length > 0', runtime)
+        self.assertIn('[NSString stringWithFormat:@"OCR: %@", recognized]', runtime)
         self.assertIn("self.sourceLabel.hidden = recognized.length == 0;", runtime)
         self.assertIn('[strongSelf.translationFrame setOCRStatus:@"Đã nhận diện" recognizedText:text];', runtime)
         self.assertIn('[strongSelf.translationFrame setTranslation:@"Đang dịch…"];', runtime)
@@ -453,7 +454,7 @@ class LiveGameRuntimeTests(unittest.TestCase):
         self.assertIn("setGlassLevel:", self.runtime)
         self.assertIn("UIBlurEffectStyleSystemChromeMaterialDark", self.runtime)
 
-    def test_overlay_exposes_menu_api_manager_and_menu_only_ocr_diagnostics(self):
+    def test_overlay_exposes_menu_api_manager_and_live_ocr_readout(self):
         self.assertIn('action:@selector(openMainMenu)', self.runtime)
         self.assertIn('KGTAPIManagerViewController', self.runtime)
         self.assertIn('setOCRStatus:', self.runtime)
@@ -461,7 +462,8 @@ class LiveGameRuntimeTests(unittest.TestCase):
         self.assertIn('@"Menu"', self.runtime)
         self.assertIn('Dịch vụ / API và Model', self.menu)
         self.assertIn('VĂN BẢN NHẬN DIỆN GẦN NHẤT', self.menu)
-        self.assertIn('OCR diagnostics belong in the Menu', self.runtime)
+        self.assertIn('OCR: %@', self.runtime)
+        self.assertIn('setOCRStatus:@"Đã nhận diện" recognizedText:text', self.runtime)
         self.assertIn('Quét lại ngay', self.menu)
 
     def test_overlay_root_controller_follows_host_orientation(self):
@@ -623,11 +625,12 @@ class DedicatedGameMenuTests(unittest.TestCase):
         self.assertIn("presentViewController:navigation", self.runtime)
         self.assertIn("KGTGameMenuViewController", self.menu_h)
 
-    def test_ocr_state_and_text_are_visible_only_inside_menu(self):
+    def test_ocr_state_stays_in_menu_and_live_text_is_visible_in_overlay(self):
         self.assertIn("ocrStatusLabel", self.menu_m)
         self.assertIn("recognizedLabel", self.menu_m)
         self.assertIn("translatedLabel", self.menu_m)
-        self.assertIn("OCR diagnostics belong in the Menu", self.runtime)
+        self.assertIn('OCR: %@', self.runtime)
+        self.assertIn('setOCRStatus:@"Đã nhận diện" recognizedText:text', self.runtime)
         self.assertNotIn("OCR ·", self.runtime)
 
     def test_menu_contains_required_controls(self):
