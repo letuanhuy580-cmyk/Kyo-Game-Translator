@@ -159,6 +159,7 @@ static KGTMoveHandleView *KGTCreateMoveHandleView(void) {
 
 @interface KGTLiveTranslationFrameView : UIView
 @property (nonatomic, strong) UIVisualEffectView *glassView;
+@property (nonatomic, strong) UILabel *statusLabel;
 @property (nonatomic, strong) UILabel *sourceLabel;
 @property (nonatomic, strong) UILabel *translationLabel;
 @property (nonatomic, strong) UIView *topLeftHandle;
@@ -166,6 +167,7 @@ static KGTMoveHandleView *KGTCreateMoveHandleView(void) {
 @property (nonatomic, strong) KGTMoveHandleView *moveHandle;
 @property (nonatomic) BOOL showsEditingChrome;
 - (void)setOCRStatus:(NSString *)status recognizedText:(NSString *)text;
+- (void)setTranslationStatus:(NSString *)status;
 - (void)setTranslation:(NSString *)text;
 - (void)setGlassLevel:(NSUInteger)level;
 @end
@@ -187,6 +189,16 @@ static KGTMoveHandleView *KGTCreateMoveHandleView(void) {
         _glassView.layer.cornerRadius = 13;
         _glassView.clipsToBounds = YES;
         [self addSubview:_glassView];
+
+        _statusLabel = [[UILabel alloc] initWithFrame:CGRectZero];
+        _statusLabel.translatesAutoresizingMaskIntoConstraints = NO;
+        _statusLabel.text = @"Đang chờ bản dịch";
+        _statusLabel.textColor = [UIColor colorWithWhite:1 alpha:0.68];
+        _statusLabel.font = [UIFont systemFontOfSize:10 weight:UIFontWeightSemibold];
+        _statusLabel.textAlignment = NSTextAlignmentLeft;
+        _statusLabel.numberOfLines = 1;
+        _statusLabel.lineBreakMode = NSLineBreakByTruncatingTail;
+        _statusLabel.userInteractionEnabled = NO;
 
         _sourceLabel = [[UILabel alloc] initWithFrame:CGRectZero];
         _sourceLabel.translatesAutoresizingMaskIntoConstraints = NO;
@@ -225,7 +237,7 @@ static KGTMoveHandleView *KGTCreateMoveHandleView(void) {
             handle.isAccessibilityElement = YES;
         }
 
-        UIStackView *contentStack = [[UIStackView alloc] initWithArrangedSubviews:@[_sourceLabel, _translationLabel]];
+        UIStackView *contentStack = [[UIStackView alloc] initWithArrangedSubviews:@[_statusLabel, _sourceLabel, _translationLabel]];
         contentStack.translatesAutoresizingMaskIntoConstraints = NO;
         contentStack.axis = UILayoutConstraintAxisVertical;
         contentStack.alignment = UIStackViewAlignmentFill;
@@ -237,6 +249,7 @@ static KGTMoveHandleView *KGTCreateMoveHandleView(void) {
             [contentStack.trailingAnchor constraintEqualToAnchor:_glassView.contentView.trailingAnchor constant:-11],
             [contentStack.topAnchor constraintEqualToAnchor:_glassView.contentView.topAnchor constant:8],
             [contentStack.bottomAnchor constraintEqualToAnchor:_glassView.contentView.bottomAnchor constant:-8],
+            [_statusLabel.heightAnchor constraintGreaterThanOrEqualToConstant:13],
             [_sourceLabel.heightAnchor constraintLessThanOrEqualToConstant:30]
         ]];
         _glassView.alpha = 0.86;
@@ -267,6 +280,18 @@ static KGTMoveHandleView *KGTCreateMoveHandleView(void) {
     (void)status;
     (void)text;
     // OCR diagnostics belong in the Menu, never over the game scene.
+}
+
+- (void)setTranslationStatus:(NSString *)status {
+    self.statusLabel.text = status.length > 0 ? status : @"";
+    NSString *normalized = status.lowercaseString ?: @"";
+    if ([normalized containsString:@"thất bại"] || [normalized containsString:@"lỗi"]) {
+        self.statusLabel.textColor = [UIColor colorWithRed:1.0 green:0.48 blue:0.42 alpha:1.0];
+    } else if ([normalized containsString:@"cũ"] || [normalized containsString:@"đang cập nhật"]) {
+        self.statusLabel.textColor = [UIColor colorWithRed:1.0 green:0.78 blue:0.35 alpha:1.0];
+    } else {
+        self.statusLabel.textColor = [UIColor colorWithRed:0.48 green:0.92 blue:0.72 alpha:1.0];
+    }
 }
 
 - (void)setTranslation:(NSString *)text {
@@ -1301,12 +1326,34 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
                 @"ocr.candidate chars=%lu lines=%lu confidence=%.2f stable=%lu/2",
                 (unsigned long)text.length, (unsigned long)acceptedLineCount,
                 averageConfidence, (unsigned long)strongSelf.ocrCandidateStableCount]];
-            [strongSelf updateOCRStatus:@"Đã thấy chữ · đang xác nhận độ ổn định…"];
+
+            NSString *lastAcceptedKey = [strongSelf normalizedOCRComparisonKey:strongSelf.lastRecognizedText ?: @""];
+            BOOL isNewCandidate = comparisonKey.length > 0 && ![comparisonKey isEqualToString:lastAcceptedKey];
+            BOOL canDispatchEarlyDraft = strongSelf.ocrCandidateStableCount == 1 &&
+                averageConfidence >= 0.90 && text.length >= 12 &&
+                isNewCandidate && !strongSelf.translationInFlight;
+
+            if (canDispatchEarlyDraft) {
+                strongSelf.lastRecognizedText = text;
+                [strongSelf recordDiagnostic:[NSString stringWithFormat:
+                    @"ocr.draft.accepted chars=%lu confidence=%.2f policy=first_high_confidence_candidate",
+                    (unsigned long)text.length, averageConfidence]];
+                [strongSelf updateOCRStatus:@"Chữ rõ · đang dịch bản nháp sớm…"];
+                [strongSelf translateChangedText:text];
+            } else {
+                [strongSelf updateOCRStatus:@"Đã thấy chữ · đang xác nhận độ ổn định…"];
+            }
             return;
         }
 
         NSString *lastAcceptedKey = [strongSelf normalizedOCRComparisonKey:strongSelf.lastRecognizedText ?: @""];
         if ([comparisonKey isEqualToString:lastAcceptedKey]) {
+            [strongSelf recordDiagnostic:[NSString stringWithFormat:
+                @"ocr.stable chars=%lu confidence=%.2f stable=2/2",
+                (unsigned long)text.length, averageConfidence]];
+            if (!strongSelf.translationInFlight && strongSelf.lastTranslationError.length == 0) {
+                [strongSelf.translationFrame setTranslationStatus:@"Đã xác nhận · nội dung ổn định"];
+            }
             [strongSelf updateOCRStatus:@"Đang hoạt động · nội dung chưa thay đổi"];
             return;
         }
@@ -1340,6 +1387,9 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
     }
 
     self.pendingText = @"";
+    [self.translationFrame setTranslationStatus:self.lastTranslationText.length > 0
+        ? @"Bản dịch cũ · đang cập nhật nội dung mới…"
+        : @"Đang dịch…"];
     self.translationInFlight = YES;
     NSUInteger requestSequence = ++self.translationRequestSequence;
     self.activeTranslationRequestSequence = requestSequence;
@@ -1372,16 +1422,43 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
                     isFinal ? @"succeeded" : @"partial", requestID, modeKey,
                     (unsigned long)translatedText.length, elapsedMs]];
                 [strongSelf.translationFrame setTranslation:translatedText];
+                [strongSelf.translationFrame setTranslationStatus:isFinal
+                    ? @"Đã cập nhật bản dịch"
+                    : @"Bản nháp · đang hoàn thiện…"];
                 strongSelf.lastTranslationText = [translatedText copy];
                 strongSelf.lastTranslationError = @"";
                 [strongSelf refreshMenuDiagnostics];
             } else if (isFinal) {
+                NSString *engine = [error.userInfo[@"KGTTranslationEngine"] isKindOfClass:NSString.class]
+                    ? error.userInfo[@"KGTTranslationEngine"] : @"unknown";
+                NSString *category = [error.userInfo[@"KGTErrorCategory"] isKindOfClass:NSString.class]
+                    ? error.userInfo[@"KGTErrorCategory"] : @"provider_error";
                 [strongSelf recordDiagnostic:[NSString stringWithFormat:
-                    @"translation.failed request=%@ mode=%@ domain=%@ code=%ld elapsed_ms=%.0f",
-                    requestID, modeKey, error.domain ?: @"unknown", (long)error.code, elapsedMs]];
-                strongSelf.lastTranslationError = error.localizedDescription ?: @"Kiểm tra cấu hình dịch vụ";
+                    @"translation.failed request=%@ mode=%@ engine=%@ reason=%@ domain=%@ code=%ld elapsed_ms=%.0f",
+                    requestID, modeKey, engine, category, error.domain ?: @"unknown", (long)error.code, elapsedMs]];
+
+                NSDictionary<NSString *, NSString *> *reasonLabels = @{
+                    @"unsupported_pair": @"cặp ngôn ngữ chưa hỗ trợ",
+                    @"model_not_ready": @"gói ngôn ngữ chưa sẵn sàng",
+                    @"session_failed": @"phiên dịch gặp lỗi",
+                    @"timeout": @"hết thời gian chờ",
+                    @"engine_unavailable": @"bộ dịch không khả dụng",
+                    @"host_unavailable": @"không thể khởi tạo bộ dịch",
+                    @"network_error": @"lỗi mạng",
+                    @"provider_error": @"lỗi nhà cung cấp",
+                    @"invalid_request": @"yêu cầu dịch không hợp lệ"
+                };
+                NSString *reasonLabel = reasonLabels[category] ?: @"dịch thất bại";
+                strongSelf.lastTranslationError = [NSString stringWithFormat:@"%@ · %@", reasonLabel, engine];
+                NSString *frameStatus = strongSelf.lastTranslationText.length > 0
+                    ? [NSString stringWithFormat:@"Bản dịch cũ · bản mới lỗi: %@", reasonLabel]
+                    : [NSString stringWithFormat:@"Dịch thất bại · %@", reasonLabel];
+                [strongSelf.translationFrame setTranslationStatus:frameStatus];
+                if (strongSelf.lastTranslationText.length == 0) {
+                    [strongSelf.translationFrame setTranslation:@"Không thể dịch đoạn này."];
+                }
                 [strongSelf refreshMenuDiagnostics];
-                [strongSelf updateOCRStatus:@"OCR đã chạy · Dịch chưa thành công; mở Menu để xem lỗi"];
+                [strongSelf updateOCRStatus:@"OCR đã chạy · Dịch thất bại; xem trạng thái trên khung dịch"];
             }
         } else {
             [strongSelf recordDiagnostic:[NSString stringWithFormat:
