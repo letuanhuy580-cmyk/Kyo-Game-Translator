@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - dev/nonjb-injected-dylib
+      - dev/nonjb-build56-baseline-fix
 
 permissions:
   contents: read
