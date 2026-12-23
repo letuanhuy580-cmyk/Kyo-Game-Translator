@@ -390,42 +390,36 @@ class LiveGameRuntimeTests(unittest.TestCase):
         self.assertIn("KGTStartLiveGameTranslator()", self.tweak)
         self.assertIn("void KGTStartLiveGameTranslator(void)", self.runtime)
 
-    def test_scan_and_translation_regions_are_linked_to_one_geometry(self):
+    def test_scan_and_translation_regions_share_geometry_but_do_not_overlap(self):
         self.assertIn("KGTLiveRegionFrameView", self.runtime)
         self.assertIn("KGTLiveTranslationFrameView", self.runtime)
         self.assertIn("scanNormalizedRect", self.runtime)
-        self.assertIn("translationNormalizedRect = self.scanNormalizedRect", self.runtime)
-        self.assertIn("self.translationFrame.frame = self.scanFrame.frame", self.runtime)
-        self.assertIn("self.scanNormalizedRect = sharedRect", self.runtime)
-        self.assertIn("self.translationNormalizedRect = sharedRect", self.runtime)
+        self.assertIn("- (CGFloat)linkedFrameGap", self.runtime)
+        self.assertIn("CGRectGetMaxY(scanFrame) + gap", self.runtime)
+        self.assertIn("self.scanNormalizedRect = [self normalizedRectForFrame:scanFrame]", self.runtime)
+        self.assertIn("self.translationNormalizedRect = [self normalizedRectForFrame:translationRect]", self.runtime)
+        self.assertIn("[self applyLinkedScanFrame:scanRect]", self.runtime)
         self.assertIn("scan.userInteractionEnabled = NO", self.runtime)
         self.assertIn("scan.showsHandles = NO", self.runtime)
         self.assertIn("frameView != self.translationFrame", self.runtime)
         self.assertIn("CGRectMake(1, 1, 30, 30)", self.runtime)
         self.assertIn("bottomRightHandle.frame = CGRectMake(MAX(0, self.bounds.size.width - 31)", self.runtime)
 
-    def test_snapshot_commits_overlay_exclusion_before_render_and_restores_after(self):
+    def test_snapshot_does_not_toggle_overlay_visibility(self):
         capture = self.runtime[self.runtime.index("- (UIImage *)snapshotOfHostWindow"):]
         capture = capture[:capture.index("- (UIImage *)cropImage:")]
-        hide = capture.index("self.rootView.hidden = YES")
-        first_commit = capture.index("[CATransaction commit]", hide)
-        render = capture.index("[host drawViewHierarchyInRect:host.bounds afterScreenUpdates:YES]")
-        restore = capture.index("self.rootView.hidden = wasOverlayHidden")
-        second_commit = capture.index("[CATransaction commit]", restore)
-        self.assertLess(hide, first_commit)
-        self.assertLess(first_commit, render)
-        self.assertLess(render, restore)
-        self.assertLess(restore, second_commit)
+        self.assertIn("[host drawViewHierarchyInRect:host.bounds afterScreenUpdates:NO]", capture)
+        self.assertNotIn("rootView.hidden", capture)
+        self.assertNotIn("CATransaction", capture)
+        self.assertIn("translation glass never covers the pixels", capture)
 
     def test_capture_uses_original_host_window_and_crops_scan_region(self):
-        self.assertIn("[host drawViewHierarchyInRect:host.bounds afterScreenUpdates:YES]", self.runtime)
+        self.assertIn("[host drawViewHierarchyInRect:host.bounds afterScreenUpdates:NO]", self.runtime)
         self.assertIn("cropImage:snapshot toHostRect:sourceRect", self.runtime)
         self.assertIn("[self.scanFrame convertRect:self.scanFrame.bounds toView:self.hostWindow]", self.runtime)
         self.assertIn("recognizeTextInImage:crop", self.runtime)
-        self.assertIn("self.rootView.hidden = YES", self.runtime)
-        self.assertIn("[CATransaction begin]", self.runtime)
-        self.assertIn("[CATransaction setDisableActions:YES]", self.runtime)
-        self.assertIn("[CATransaction commit]", self.runtime)
+        self.assertIn("CGRectGetMaxY(scanFrame) + gap", self.runtime)
+        self.assertNotIn("self.rootView.hidden = YES", self.runtime)
         self.assertIn("#import <QuartzCore/QuartzCore.h>", self.runtime)
         self.assertIn("SafariServices QuartzCore", self.makefile)
 
@@ -586,12 +580,15 @@ class ContextAndModelSelectionTests(unittest.TestCase):
         self.assertIn("KGTGameAIContextPrompt", self.context_ui)
         self.assertIn("NSUserDefaults", self.context_ui)
 
-    def test_ai_context_mode_falls_back_to_active_quick_profile(self):
+    def test_ai_context_never_falls_back_to_apple_translation(self):
         service = source("src/Core/KGTTranslationService.m")
-        self.assertIn("AI Context is an enhancement", service)
-        self.assertIn("activeProfileForRole:KGTConnectionProfileRoleQuick", service)
-        self.assertIn("if (!profile) {\n            profile = [self ensureActiveQuickProfileWithOfflineFallback:error];", service)
-        self.assertIn("if (error && !*error)", service)
+        self.assertIn("AI Context must never silently route to the offline Apple engine", service)
+        self.assertIn('[activeAIProvider isEqualToString:@"openai"]', service)
+        self.assertIn('[activeAIProvider isEqualToString:@"gemini"]', service)
+        self.assertIn('[activeAIProvider isEqualToString:@"custom"]', service)
+        self.assertIn("Apple Translation không thể thay thế chế độ AI", service)
+        self.assertNotIn("AI Context is an enhancement", service)
+        self.assertNotIn("ensureActiveQuickProfileWithOfflineFallback:error];\n        }", service)
 
     def test_missing_quick_profile_bootstraps_local_offline_profile(self):
         service = source("src/Core/KGTTranslationService.m")
