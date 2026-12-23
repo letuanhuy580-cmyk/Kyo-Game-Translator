@@ -408,13 +408,13 @@ class LiveGameRuntimeTests(unittest.TestCase):
     def test_snapshot_does_not_toggle_overlay_visibility(self):
         capture = self.runtime[self.runtime.index("- (UIImage *)snapshotOfHostWindow"):]
         capture = capture[:capture.index("- (UIImage *)cropImage:")]
-        self.assertIn("[host drawViewHierarchyInRect:host.bounds afterScreenUpdates:NO]", capture)
+        self.assertIn("[host drawViewHierarchyInRect:host.bounds afterScreenUpdates:YES]", capture)
         self.assertNotIn("rootView.hidden", capture)
         self.assertNotIn("CATransaction", capture)
         self.assertIn("translation glass never covers the pixels", capture)
 
     def test_capture_uses_original_host_window_and_crops_scan_region(self):
-        self.assertIn("[host drawViewHierarchyInRect:host.bounds afterScreenUpdates:NO]", self.runtime)
+        self.assertIn("[host drawViewHierarchyInRect:host.bounds afterScreenUpdates:YES]", self.runtime)
         self.assertIn("cropImage:snapshot toHostRect:sourceRect", self.runtime)
         self.assertIn("[self.scanFrame convertRect:self.scanFrame.bounds toView:self.hostWindow]", self.runtime)
         self.assertIn("recognizeTextInImage:crop", self.runtime)
