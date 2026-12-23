@@ -230,44 +230,117 @@ static NSString * const KGTOfflineModelIdentifier = @"apple-translation-local";
     KGTConnectionProfile *profile = [self.profileStore activeProfileForRole:role];
 
     if (role == KGTConnectionProfileRoleAIContext) {
-        // AI Context must never silently route to the offline Apple engine.
-        // A Quick API profile may be reused only when its provider supports
-        // contextual prompts/refinement; Apple Translation and DeepL do not.
-        KGTConnectionProfile *quickProfile =
-            [self.profileStore activeProfileForRole:KGTConnectionProfileRoleQuick];
-        KGTProviderAccount *quickAccount = quickProfile
-            ? [self.accountStore accountForCredentialIdentifier:quickProfile.credentialIdentifier]
-            : nil;
-        NSString *quickProvider = quickAccount.providerIdentifier.lowercaseString ?: @"";
-        BOOL quickCanHandleAI = quickProfile && quickProfile.isEnabled &&
-            quickAccount.isEnabled &&
-            [quickAccount.providerIdentifier isEqualToString:quickProfile.providerIdentifier] &&
-            [quickAccount.modelIdentifier isEqualToString:quickProfile.modelIdentifier] &&
-            ([quickProvider isEqualToString:@"openai"] ||
-             [quickProvider isEqualToString:@"gemini"] ||
-             [quickProvider isEqualToString:@"custom"]);
+        // An AI profile may be absent when an API account was created by an
+        // older build. Resolve only online providers with a readable Keychain
+        // credential; never route AI Context through Apple Translation/DeepL.
+        BOOL (^accountSupportsAI)(KGTProviderAccount *) = ^BOOL(KGTProviderAccount *candidate) {
+            if (!candidate || !candidate.isEnabled || candidate.modelIdentifier.length == 0) return NO;
+            NSString *provider = candidate.providerIdentifier.lowercaseString ?: @"";
+            return [provider isEqualToString:@"openai"] ||
+                   [provider isEqualToString:@"gemini"] ||
+                   [provider isEqualToString:@"custom"];
+        };
+        BOOL (^accountHasCredential)(KGTProviderAccount *) = ^BOOL(KGTProviderAccount *candidate) {
+            if (!candidate.credentialIdentifier.length) return NO;
+            NSString *credential = [self.credentialVault
+                credentialForIdentifier:candidate.credentialIdentifier error:nil];
+            return credential.length > 0;
+        };
+        BOOL (^profileMatchesAccount)(KGTConnectionProfile *, KGTProviderAccount *) =
+            ^BOOL(KGTConnectionProfile *candidateProfile, KGTProviderAccount *candidateAccount) {
+                return candidateProfile && candidateProfile.isEnabled &&
+                    accountSupportsAI(candidateAccount) &&
+                    [candidateProfile.providerIdentifier isEqualToString:candidateAccount.providerIdentifier] &&
+                    [candidateProfile.modelIdentifier isEqualToString:candidateAccount.modelIdentifier] &&
+                    [candidateProfile.credentialIdentifier isEqualToString:candidateAccount.credentialIdentifier] &&
+                    accountHasCredential(candidateAccount);
+            };
 
+        // 1. Keep the explicitly selected AI profile when it is still usable.
         KGTProviderAccount *activeAIAccount = profile
             ? [self.accountStore accountForCredentialIdentifier:profile.credentialIdentifier]
             : nil;
-        NSString *activeAIProvider = activeAIAccount.providerIdentifier.lowercaseString ?: @"";
-        BOOL activeAICanHandleAI = profile && profile.isEnabled &&
-            activeAIAccount.isEnabled &&
-            [activeAIAccount.providerIdentifier isEqualToString:profile.providerIdentifier] &&
-            [activeAIAccount.modelIdentifier isEqualToString:profile.modelIdentifier] &&
-            ([activeAIProvider isEqualToString:@"openai"] ||
-             [activeAIProvider isEqualToString:@"gemini"] ||
-             [activeAIProvider isEqualToString:@"custom"]);
-
-        if (!activeAICanHandleAI) {
-            profile = quickCanHandleAI ? quickProfile : nil;
+        if (!profileMatchesAccount(profile, activeAIAccount)) {
+            profile = nil;
         }
+
+        // 2. Reuse the active Quick profile only when it points to a valid
+        // AI-capable API account. Apple Translation and DeepL are excluded.
+        if (!profile) {
+            KGTConnectionProfile *quickProfile =
+                [self.profileStore activeProfileForRole:KGTConnectionProfileRoleQuick];
+            KGTProviderAccount *quickAccount = quickProfile
+                ? [self.accountStore accountForCredentialIdentifier:quickProfile.credentialIdentifier]
+                : nil;
+            if (profileMatchesAccount(quickProfile, quickAccount)) {
+                profile = quickProfile;
+            }
+        }
+
+        // 3. Recover another saved AI profile if the active selection is stale.
+        if (!profile) {
+            for (KGTConnectionProfile *candidateProfile in
+                 [self.profileStore profilesForRole:KGTConnectionProfileRoleAIContext]) {
+                KGTProviderAccount *candidateAccount =
+                    [self.accountStore accountForCredentialIdentifier:candidateProfile.credentialIdentifier];
+                if (!profileMatchesAccount(candidateProfile, candidateAccount)) continue;
+                NSError *activationError = nil;
+                if ([self.profileStore setActiveProfileIdentifier:candidateProfile.profileIdentifier
+                                                            forRole:KGTConnectionProfileRoleAIContext
+                                                              error:&activationError]) {
+                    profile = [self.profileStore activeProfileForRole:KGTConnectionProfileRoleAIContext] ?: candidateProfile;
+                    break;
+                }
+            }
+        }
+
+        // 4. Auto-create an AI profile for a previously saved OpenAI/Gemini/
+        // custom account. This repairs accounts created before AI profiles
+        // were introduced, without changing the user's active Quick engine.
+        if (!profile) {
+            for (KGTProviderAccount *candidateAccount in [self.accountStore allAccounts]) {
+                if (!accountSupportsAI(candidateAccount) || !accountHasCredential(candidateAccount)) continue;
+
+                KGTConnectionProfile *candidateProfile = nil;
+                for (KGTConnectionProfile *savedProfile in
+                     [self.profileStore profilesForRole:KGTConnectionProfileRoleAIContext]) {
+                    if ([savedProfile.credentialIdentifier isEqualToString:candidateAccount.credentialIdentifier] &&
+                        [savedProfile.providerIdentifier isEqualToString:candidateAccount.providerIdentifier] &&
+                        [savedProfile.modelIdentifier isEqualToString:candidateAccount.modelIdentifier]) {
+                        candidateProfile = savedProfile;
+                        break;
+                    }
+                }
+
+                if (!candidateProfile) {
+                    NSString *identifier = [NSString stringWithFormat:@"ai-auto-%@", candidateAccount.accountIdentifier];
+                    candidateProfile = [[KGTConnectionProfile alloc]
+                        initWithProfileIdentifier:identifier
+                        providerIdentifier:candidateAccount.providerIdentifier
+                        credentialIdentifier:candidateAccount.credentialIdentifier
+                        modelIdentifier:candidateAccount.modelIdentifier
+                        role:KGTConnectionProfileRoleAIContext
+                        enabled:YES];
+                    NSError *saveError = nil;
+                    if (![self.profileStore saveProfile:candidateProfile error:&saveError]) continue;
+                }
+
+                NSError *activationError = nil;
+                if ([self.profileStore setActiveProfileIdentifier:candidateProfile.profileIdentifier
+                                                            forRole:KGTConnectionProfileRoleAIContext
+                                                              error:&activationError]) {
+                    profile = [self.profileStore activeProfileForRole:KGTConnectionProfileRoleAIContext] ?: candidateProfile;
+                    break;
+                }
+            }
+        }
+
         if (!profile) {
             if (error) {
                 *error = [self serviceError:10
                     category:@"configuration_missing"
                     engine:@"ai_context_configuration"
-                    message:@"Chưa có cấu hình AI ngữ cảnh hợp lệ. Cần một kết nối OpenAI, Gemini hoặc API tuỳ chỉnh đã bật và có API key. Apple Translation ngoại tuyến và DeepL không thể thay thế engine AI."];
+                    message:@"Không tìm thấy kết nối AI đã bật kèm API key trong dữ liệu của tiến trình game. Hãy thêm hoặc mở kết nối OpenAI, Gemini hay API tuỳ chỉnh từ menu trong game, sau đó tạo/chọn cấu hình AI ngữ cảnh. Apple Translation và DeepL không thay thế được engine AI."];
             }
             return nil;
         }
@@ -302,7 +375,6 @@ static NSString * const KGTOfflineModelIdentifier = @"apple-translation-local";
     return [[KGTHTTPTranslationProvider alloc] initWithAccount:account
                                                credentialVault:self.credentialVault];
 }
-
 - (void)translateText:(NSString *)text
       sourceLanguage:(NSString *)sourceLanguage
       targetLanguage:(NSString *)targetLanguage
