@@ -14,6 +14,13 @@ static NSString * const KGTProviderCustom = @"custom";
 static NSString * const KGTProviderOffline = @"offline";
 static NSString * const KGTOfflineModelIdentifier = @"apple-translation-local";
 
+static BOOL KGTProviderSupportsAIContext(NSString *providerIdentifier) {
+    NSString *provider = providerIdentifier.lowercaseString ?: @"";
+    return [provider isEqualToString:KGTProviderOpenAI] ||
+           [provider isEqualToString:KGTProviderGemini] ||
+           [provider isEqualToString:KGTProviderCustom];
+}
+
 @interface KGTAPIManagerViewController () <SFSafariViewControllerDelegate>
 @property (nonatomic, strong) KGTProviderAccountStore *accountStore;
 @property (nonatomic, strong) KGTConnectionProfileStore *profileStore;
@@ -22,6 +29,7 @@ static NSString * const KGTOfflineModelIdentifier = @"apple-translation-local";
 @property (nonatomic, copy) NSString *pendingProviderIdentifier;
 - (void)activateOfflineTranslation;
 - (void)createProfileForAccount:(KGTProviderAccount *)account role:(KGTConnectionProfileRole)role suffix:(NSString *)suffix;
+- (void)ensureAIContextProfileForAccount:(KGTProviderAccount *)account;
 @end
 
 @implementation KGTAPIManagerViewController
@@ -104,7 +112,7 @@ static NSString * const KGTOfflineModelIdentifier = @"apple-translation-local";
 - (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section {
     (void)tableView;
     if (section >= (NSInteger)self.providerDescriptors.count) {
-        return @"Kyo tự chọn cấu hình Dịch nhanh khi anh lưu API key. Các cấu hình AI ngữ cảnh chỉ cần tạo khi thật sự muốn dùng thêm.";
+        return @"Dịch nhanh tự chọn cấu hình khi lưu API. AI ngữ cảnh cần profile riêng dùng OpenAI, Gemini hoặc API tuỳ chỉnh có API key; Apple Translation ngoại tuyến và DeepL không phải engine AI.";
     }
     NSString *identifier = self.providerDescriptors[section][@"identifier"];
     if ([identifier isEqualToString:KGTProviderOffline]) {
@@ -451,6 +459,13 @@ static NSString * const KGTOfflineModelIdentifier = @"apple-translation-local";
             [self createProfileForAccount:account role:KGTConnectionProfileRoleQuick suffix:@"quick"];
         }
 
+        // Auto-create an AI Context profile for a newly saved AI-capable API
+        // only when there is no usable active AI profile. Preserve an existing
+        // valid selection when multiple providers are configured.
+        if (KGTProviderSupportsAIContext(providerIdentifier)) {
+            [self ensureAIContextProfileForAccount:account];
+        }
+
         [self.tableView reloadData];
         if (!existingAccount) {
             [self showMessage:@"Đã lưu kết nối"
@@ -518,6 +533,24 @@ static NSString * const KGTOfflineModelIdentifier = @"apple-translation-local";
     [self.tableView reloadData];
     [self showMessage:@"Đã bật Dịch ngoại tuyến miễn phí"
               message:@"Kyo dùng Apple Translation để xử lý ngay trên thiết bị, không cần API key và không gửi văn bản game tới dịch vụ API. Cần iOS 18 trở lên và cặp ngôn ngữ được Apple hỗ trợ. Hệ thống có thể yêu cầu tải gói ngôn ngữ trước khi dịch; cặp không hỗ trợ sẽ báo rõ, không tự chuyển sang API."];
+}
+
+- (void)ensureAIContextProfileForAccount:(KGTProviderAccount *)account {
+    if (!account || !account.isEnabled || !KGTProviderSupportsAIContext(account.providerIdentifier)) return;
+
+    KGTConnectionProfile *active = [self.profileStore activeProfileForRole:KGTConnectionProfileRoleAIContext];
+    KGTProviderAccount *activeAccount = active
+        ? [self.accountStore accountForCredentialIdentifier:active.credentialIdentifier]
+        : nil;
+    BOOL activeProfileIsUsable = active && active.isEnabled && activeAccount && activeAccount.isEnabled &&
+        [active.providerIdentifier isEqualToString:activeAccount.providerIdentifier] &&
+        [active.modelIdentifier isEqualToString:activeAccount.modelIdentifier] &&
+        KGTProviderSupportsAIContext(activeAccount.providerIdentifier);
+    if (activeProfileIsUsable) return;
+
+    [self createProfileForAccount:account
+                             role:KGTConnectionProfileRoleAIContext
+                           suffix:@"ai"];
 }
 
 - (void)createProfileForAccount:(KGTProviderAccount *)account
@@ -682,11 +715,19 @@ static NSString * const KGTOfflineModelIdentifier = @"apple-translation-local";
             [self showAccountFormForProvider:account.providerIdentifier existingAccount:account];
         }]];
     }
-    [actions addAction:[UIAlertAction actionWithTitle:@"Tạo cấu hình AI ngữ cảnh"
-                                                style:UIAlertActionStyleDefault
-                                              handler:^(__unused UIAlertAction *action) {
-        [self createProfileForAccount:account role:KGTConnectionProfileRoleAIContext suffix:@"ai"];
-    }]];
+    if (KGTProviderSupportsAIContext(account.providerIdentifier)) {
+        [actions addAction:[UIAlertAction actionWithTitle:@"Tạo cấu hình AI ngữ cảnh"
+                                                    style:UIAlertActionStyleDefault
+                                                  handler:^(__unused UIAlertAction *action) {
+            [self createProfileForAccount:account role:KGTConnectionProfileRoleAIContext suffix:@"ai"];
+        }]];
+    } else {
+        UIAlertAction *unsupportedAI = [UIAlertAction
+            actionWithTitle:@"Không hỗ trợ AI ngữ cảnh (cần OpenAI/Gemini/API tuỳ chỉnh)"
+            style:UIAlertActionStyleDefault handler:nil];
+        unsupportedAI.enabled = NO;
+        [actions addAction:unsupportedAI];
+    }
     [actions addAction:[UIAlertAction actionWithTitle:@"Xoá kết nối"
                                                 style:UIAlertActionStyleDestructive
                                               handler:^(__unused UIAlertAction *action) {
