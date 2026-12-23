@@ -88,6 +88,24 @@ static NSString * const KGTOfflineModelIdentifier = @"apple-translation-local";
                            userInfo:@{NSLocalizedDescriptionKey: message}];
 }
 
+- (NSError *)annotatedTranslationError:(NSError *)error engine:(NSString *)engine {
+    if (!error) return nil;
+    NSMutableDictionary *info = [error.userInfo mutableCopy] ?: [NSMutableDictionary dictionary];
+    NSString *safeEngine = engine.length > 0 ? engine : @"unknown";
+    info[@"KGTTranslationEngine"] = safeEngine;
+
+    if (![info[@"KGTErrorCategory"] isKindOfClass:NSString.class]) {
+        NSString *category = @"provider_error";
+        if ([error.domain isEqualToString:NSURLErrorDomain]) {
+            category = error.code == NSURLErrorTimedOut ? @"timeout" : @"network_error";
+        } else if ([safeEngine isEqualToString:@"apple_translation"]) {
+            category = @"session_failed";
+        }
+        info[@"KGTErrorCategory"] = category;
+    }
+    return [NSError errorWithDomain:error.domain code:error.code userInfo:info];
+}
+
 - (KGTConnectionProfile *)ensureActiveQuickProfileWithOfflineFallback:(NSError **)error {
     // Restore any valid enabled Quick profile before provisioning a local one.
     for (KGTConnectionProfile *candidate in [self.profileStore profilesForRole:KGTConnectionProfileRoleQuick]) {
@@ -290,7 +308,10 @@ static NSString * const KGTOfflineModelIdentifier = @"apple-translation-local";
                  mode:mode
            completion:^(NSString * _Nullable translatedText, NSError * _Nullable error) {
         [self unregisterProvider:provider];
-        [self deliverText:translatedText final:YES error:error completion:completion];
+        NSError *annotatedError = error
+            ? [self annotatedTranslationError:error engine:provider.engineIdentifier]
+            : nil;
+        [self deliverText:translatedText final:YES error:annotatedError completion:completion];
     }];
 }
 
@@ -315,8 +336,11 @@ static NSString * const KGTOfflineModelIdentifier = @"apple-translation-local";
                  mode:KGTTranslationModeQuick
            completion:^(NSString * _Nullable quickText, NSError * _Nullable quickError) {
         [self unregisterProvider:quickProvider];
-        if (quickError || quickText.length == 0) {
-            [self deliverText:nil final:YES error:quickError ?: [self serviceError:6 message:@"Quick translation returned no text."]
+        NSError *annotatedQuickError = quickError
+            ? [self annotatedTranslationError:quickError engine:quickProvider.engineIdentifier]
+            : nil;
+        if (annotatedQuickError || quickText.length == 0) {
+            [self deliverText:nil final:YES error:annotatedQuickError ?: [self serviceError:6 message:@"Quick translation returned no text."]
                    completion:completion];
             return;
         }
@@ -341,9 +365,12 @@ static NSString * const KGTOfflineModelIdentifier = @"apple-translation-local";
                         targetLanguage:targetLanguage
                             completion:^(NSString * _Nullable refinedText, NSError * _Nullable refineError) {
             [self unregisterProvider:aiProvider];
-            if (refineError || refinedText.length == 0) {
+            NSError *annotatedRefineError = refineError
+                ? [self annotatedTranslationError:refineError engine:aiProvider.engineIdentifier]
+                : nil;
+            if (annotatedRefineError || refinedText.length == 0) {
                 // Keep the successful Quick text if refinement fails.
-                [self deliverText:quickText final:YES error:refineError completion:completion];
+                [self deliverText:quickText final:YES error:annotatedRefineError completion:completion];
                 return;
             }
             [self deliverText:refinedText final:YES error:nil completion:completion];
