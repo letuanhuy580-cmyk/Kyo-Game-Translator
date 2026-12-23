@@ -410,6 +410,7 @@ class LiveGameRuntimeTests(unittest.TestCase):
         self.assertIn("[CATransaction setDisableActions:YES]", self.runtime)
         self.assertIn("[CATransaction commit]", self.runtime)
         self.assertIn("#import <QuartzCore/QuartzCore.h>", self.runtime)
+        self.assertIn("SafariServices QuartzCore", self.makefile)
 
     def test_translation_runs_only_when_recognized_text_changes(self):
         self.assertIn("isEqualToString:strongSelf.lastRecognizedText", self.runtime)
