@@ -585,9 +585,9 @@ class ContextAndModelSelectionTests(unittest.TestCase):
     def test_ai_context_never_falls_back_to_apple_translation(self):
         service = source("src/Core/KGTTranslationService.m")
         self.assertIn("never route AI Context through Apple Translation/DeepL", service)
-        self.assertIn('[activeAIProvider isEqualToString:@"openai"]', service)
-        self.assertIn('[activeAIProvider isEqualToString:@"gemini"]', service)
-        self.assertIn('[activeAIProvider isEqualToString:@"custom"]', service)
+        self.assertIn('[provider isEqualToString:@"openai"]', service)
+        self.assertIn('[provider isEqualToString:@"gemini"]', service)
+        self.assertIn('[provider isEqualToString:@"custom"]', service)
         self.assertIn("Apple Translation ngoại tuyến và DeepL không thể thay thế engine AI", service)
         self.assertIn('category:@"configuration_missing"', service)
         self.assertIn('engine:@"ai_context_configuration"', service)
