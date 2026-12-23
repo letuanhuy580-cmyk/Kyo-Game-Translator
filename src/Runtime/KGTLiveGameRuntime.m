@@ -656,6 +656,7 @@ static KGTMoveHandleView *KGTCreateMoveHandleView(void) {
 @property (nonatomic, copy) NSString *ocrStatusText;
 @property (nonatomic, copy) NSString *lastTranslationText;
 @property (nonatomic, copy) NSString *lastTranslationError;
+@property (nonatomic, copy) NSString *lastFrameGeometryDiagnostic;
 @property (nonatomic) KGTTranslationMode translationMode;
 @property (nonatomic, strong) NSMutableArray<NSString *> *diagnosticEntries;
 @property (nonatomic, copy) NSString *lastOCRCandidateNormalized;
@@ -683,8 +684,9 @@ static KGTMoveHandleView *KGTCreateMoveHandleView(void) {
     if (self) {
         _ocrAdapter = [[KGTVisionOCRAdapter alloc] init];
         _translationService = [[KGTTranslationService alloc] init];
-        _scanNormalizedRect = CGRectMake(0.12, 0.68, 0.76, 0.27);
-        _translationNormalizedRect = CGRectMake(0.12, 0.375, 0.76, 0.27);
+        // Default scan box follows the bottom dialogue panel from the tested game layout.
+        _scanNormalizedRect = CGRectMake(0.08, 0.70, 0.84, 0.29);
+        _translationNormalizedRect = CGRectMake(0.08, 0.375, 0.84, 0.29);
         _lastRecognizedText = @"";
         _pendingText = @"";
         _ocrStatusText = @"Đang khởi tạo bộ quét";
@@ -894,6 +896,26 @@ static KGTMoveHandleView *KGTCreateMoveHandleView(void) {
                                  self.scanNormalizedRect.size.width * bounds.size.width,
                                  self.scanNormalizedRect.size.height * bounds.size.height);
     [self applyLinkedScanFrame:scanRect];
+
+    // Record actual converted geometry, not only normalized values, so a future
+    // screenshot mismatch can be traced to parent-view/window coordinate offsets.
+    if (self.hostWindow && self.scanFrame && self.translationFrame) {
+        CGRect rootHost = [self.rootView convertRect:self.rootView.bounds toView:self.hostWindow];
+        CGRect scanHost = [self.scanFrame convertRect:self.scanFrame.bounds toView:self.hostWindow];
+        CGRect translationHost = [self.translationFrame convertRect:self.translationFrame.bounds toView:self.hostWindow];
+        NSString *signature = [NSString stringWithFormat:
+            @"root=%.1f,%.1f,%.1f,%.1f scan=%.1f,%.1f,%.1f,%.1f translation=%.1f,%.1f,%.1f,%.1f host=%.1f,%.1f",
+            rootHost.origin.x, rootHost.origin.y, rootHost.size.width, rootHost.size.height,
+            scanHost.origin.x, scanHost.origin.y, scanHost.size.width, scanHost.size.height,
+            translationHost.origin.x, translationHost.origin.y,
+            translationHost.size.width, translationHost.size.height,
+            self.hostWindow.bounds.size.width, self.hostWindow.bounds.size.height];
+        if (![signature isEqualToString:self.lastFrameGeometryDiagnostic]) {
+            self.lastFrameGeometryDiagnostic = signature;
+            [self recordDiagnostic:[@"frame.geometry " stringByAppendingString:signature]];
+        }
+    }
+
     CGFloat barWidth = MIN(480.0, MAX(270.0, bounds.size.width - 20.0));
     CGFloat barHeight = 46.0;
     self.toolbar.frame = CGRectMake((bounds.size.width - barWidth) / 2.0,
@@ -1080,7 +1102,7 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
 }
 
 - (void)resetRegionFrames {
-    self.scanNormalizedRect = CGRectMake(0.12, 0.68, 0.76, 0.27);
+    self.scanNormalizedRect = CGRectMake(0.08, 0.70, 0.84, 0.29);
     [self updateFrameLayout];
 }
 
@@ -1233,7 +1255,7 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
 
     CGFloat scale = host.screen.scale > 0 ? host.screen.scale : UIScreen.mainScreen.scale;
     UIGraphicsBeginImageContextWithOptions(host.bounds.size, NO, scale);
-    // The linked translation frame is deliberately placed below the scan frame.
+    // The linked translation frame is deliberately placed above the scan frame.
     // No overlay visibility changes are needed, so the game UI never flashes
     // during the recurring OCR capture.
     BOOL rendered = [host drawViewHierarchyInRect:host.bounds afterScreenUpdates:YES];
