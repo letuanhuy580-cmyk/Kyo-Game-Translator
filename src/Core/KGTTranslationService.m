@@ -220,28 +220,58 @@ static NSString * const KGTOfflineModelIdentifier = @"apple-translation-local";
 - (KGTHTTPTranslationProvider *)providerForRole:(KGTConnectionProfileRole)role error:(NSError **)error {
     KGTConnectionProfile *profile = [self.profileStore activeProfileForRole:role];
 
-    // AI Context is an enhancement, not a hard dependency for translation.
-    // If the user has only saved a Quick connection, reuse that connection
-    // while keeping the AI Context prompt/mode. This avoids a blank result
-    // simply because a separate AI Context profile has not been created yet.
-    if (!profile && role == KGTConnectionProfileRoleAIContext) {
-        profile = [self.profileStore activeProfileForRole:KGTConnectionProfileRoleQuick];
-        if (!profile) {
-            profile = [self ensureActiveQuickProfileWithOfflineFallback:error];
+    if (role == KGTConnectionProfileRoleAIContext) {
+        // AI Context must never silently route to the offline Apple engine.
+        // A Quick API profile may be reused only when its provider supports
+        // contextual prompts/refinement; Apple Translation and DeepL do not.
+        KGTConnectionProfile *quickProfile =
+            [self.profileStore activeProfileForRole:KGTConnectionProfileRoleQuick];
+        KGTProviderAccount *quickAccount = quickProfile
+            ? [self.accountStore accountForCredentialIdentifier:quickProfile.credentialIdentifier]
+            : nil;
+        NSString *quickProvider = quickAccount.providerIdentifier.lowercaseString ?: @"";
+        BOOL quickCanHandleAI = quickProfile && quickProfile.isEnabled &&
+            quickAccount.isEnabled &&
+            [quickAccount.providerIdentifier isEqualToString:quickProfile.providerIdentifier] &&
+            [quickAccount.modelIdentifier isEqualToString:quickProfile.modelIdentifier] &&
+            ([quickProvider isEqualToString:@"openai"] ||
+             [quickProvider isEqualToString:@"gemini"] ||
+             [quickProvider isEqualToString:@"custom"]);
+
+        KGTProviderAccount *activeAIAccount = profile
+            ? [self.accountStore accountForCredentialIdentifier:profile.credentialIdentifier]
+            : nil;
+        NSString *activeAIProvider = activeAIAccount.providerIdentifier.lowercaseString ?: @"";
+        BOOL activeAICanHandleAI = profile && profile.isEnabled &&
+            activeAIAccount.isEnabled &&
+            [activeAIAccount.providerIdentifier isEqualToString:profile.providerIdentifier] &&
+            [activeAIAccount.modelIdentifier isEqualToString:profile.modelIdentifier] &&
+            ([activeAIProvider isEqualToString:@"openai"] ||
+             [activeAIProvider isEqualToString:@"gemini"] ||
+             [activeAIProvider isEqualToString:@"custom"]);
+
+        if (!activeAICanHandleAI) {
+            profile = quickCanHandleAI ? quickProfile : nil;
         }
-    }
-    if (!profile && role == KGTConnectionProfileRoleQuick) {
+        if (!profile) {
+            if (error) {
+                *error = [self serviceError:10
+                    message:@"Chưa có cấu hình AI Context hợp lệ. Hãy chọn OpenAI, Gemini hoặc API tùy chỉnh trong Quản lý API; Apple Translation không thể thay thế chế độ AI."];
+            }
+            return nil;
+        }
+    } else if (!profile) {
         profile = [self ensureActiveQuickProfileWithOfflineFallback:error];
     }
 
     if (!profile) {
         if (error && !*error) {
-            *error = [self serviceError:1 message:(role == KGTConnectionProfileRoleQuick
-                ? @"No active Quick profile is selected. A local fallback could not be created."
-                : @"No active AI Context or Quick profile is selected. A local fallback could not be created.")];
+            *error = [self serviceError:1 message:
+                @"No active Quick profile is selected. A local fallback could not be created."];
         }
         return nil;
     }
+
     KGTProviderAccount *account = [self.accountStore accountForCredentialIdentifier:profile.credentialIdentifier];
     if (!account || !account.isEnabled ||
         ![account.providerIdentifier isEqualToString:profile.providerIdentifier]) {
