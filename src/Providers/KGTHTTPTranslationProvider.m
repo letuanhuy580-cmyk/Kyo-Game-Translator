@@ -36,16 +36,34 @@ static void KGTOfflineTranslationDidComplete(
         }
     }
 
-    NSString *message = errorMessage && errorMessage[0] != '\0'
+    NSString *payload = errorMessage && errorMessage[0] != '\0'
         ? [NSString stringWithUTF8String:errorMessage]
-        : @"Apple Translation không thể hoàn tất bản dịch.";
+        : @"";
+    NSString *category = @"session_failed";
+    NSString *message = payload.length > 0 ? payload : @"Apple Translation không thể hoàn tất bản dịch.";
+    if ([payload hasPrefix:@"KGTERR|"]) {
+        NSArray<NSString *> *parts = [payload componentsSeparatedByString:@"|"];
+        if (parts.count >= 3) {
+            category = parts[1].length > 0 ? parts[1] : @"session_failed";
+            message = [[parts subarrayWithRange:NSMakeRange(2, parts.count - 2)] componentsJoinedByString:@"|"];
+        }
+    }
     NSError *error = [NSError errorWithDomain:KGTHTTPTranslationProviderErrorDomain
                                          code:10
-                                     userInfo:@{NSLocalizedDescriptionKey: message ?: @"Dịch ngoại tuyến thất bại."}];
+                                     userInfo:@{
+                                         NSLocalizedDescriptionKey: message ?: @"Dịch ngoại tuyến thất bại.",
+                                         @"KGTErrorCategory": category,
+                                         @"KGTTranslationEngine": @"apple_translation"
+                                     }];
     completion(nil, error);
 }
 
 @implementation KGTHTTPTranslationProvider
+
+- (NSString *)engineIdentifier {
+    NSString *identifier = self.account.providerIdentifier.lowercaseString ?: @"unknown";
+    return [identifier isEqualToString:KGTProviderOffline] ? @"apple_translation" : identifier;
+}
 
 - (instancetype)initWithAccount:(KGTProviderAccount *)account credentialVault:(KGTCredentialVault *)credentialVault {
     NSURLSessionConfiguration *configuration = [NSURLSessionConfiguration ephemeralSessionConfiguration];
