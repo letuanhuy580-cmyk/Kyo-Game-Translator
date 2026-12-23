@@ -396,6 +396,9 @@ class LiveGameRuntimeTests(unittest.TestCase):
         self.assertIn("scanNormalizedRect", self.runtime)
         self.assertIn("- (CGFloat)linkedFrameGap", self.runtime)
         self.assertIn("scanFrame.origin.y - scanFrame.size.height - gap", self.runtime)
+        self.assertIn("CGRectMake(0.08, 0.70, 0.84, 0.29)", self.runtime)
+        self.assertIn("frame.geometry", self.runtime)
+        self.assertIn("rootHost", self.runtime)
         self.assertIn("self.scanNormalizedRect = [self normalizedRectForFrame:scanFrame]", self.runtime)
         self.assertIn("self.translationNormalizedRect = [self normalizedRectForFrame:translationRect]", self.runtime)
         self.assertIn("[self applyLinkedScanFrame:scanRect]", self.runtime)
@@ -411,7 +414,7 @@ class LiveGameRuntimeTests(unittest.TestCase):
         self.assertIn("[host drawViewHierarchyInRect:host.bounds afterScreenUpdates:YES]", capture)
         self.assertNotIn("rootView.hidden", capture)
         self.assertNotIn("CATransaction", capture)
-        self.assertIn("translation frame is deliberately placed below the scan frame", capture)
+        self.assertIn("translation frame is deliberately placed above the scan frame", capture)
 
     def test_capture_uses_original_host_window_and_crops_scan_region(self):
         self.assertIn("[host drawViewHierarchyInRect:host.bounds afterScreenUpdates:YES]", self.runtime)
