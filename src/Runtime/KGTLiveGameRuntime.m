@@ -1278,10 +1278,9 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
         return;
     }
 
-    CGRect sourceRect = CGRectMake(self.scanNormalizedRect.origin.x * self.hostWindow.bounds.size.width,
-                                   self.scanNormalizedRect.origin.y * self.hostWindow.bounds.size.height,
-                                   self.scanNormalizedRect.size.width * self.hostWindow.bounds.size.width,
-                                   self.scanNormalizedRect.size.height * self.hostWindow.bounds.size.height);
+    // Convert the shared scan frame through UIKit's hierarchy into host-window
+    // coordinates. This avoids assuming the overlay root and UIWindow have identical origins.
+    CGRect sourceRect = [self.scanFrame convertRect:self.scanFrame.bounds toView:self.hostWindow];
     UIImage *crop = [self cropImage:snapshot toHostRect:sourceRect];
     if (!crop) return;
 
