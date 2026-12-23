@@ -8,6 +8,14 @@ private enum KGTOfflineBridgeError: LocalizedError {
     case unsupportedLanguagePair
     case noActiveWindow
 
+    var category: String {
+        switch self {
+        case .requiresIOS18: return "engine_unavailable"
+        case .unsupportedLanguagePair: return "unsupported_pair"
+        case .noActiveWindow: return "host_unavailable"
+        }
+    }
+
     var errorDescription: String? {
         switch self {
         case .requiresIOS18:
@@ -18,6 +26,16 @@ private enum KGTOfflineBridgeError: LocalizedError {
             return "Không tìm thấy màn hình game đang hoạt động để khởi chạy Apple Translation."
         }
     }
+}
+
+private struct KGTOfflineTranslationFailure: LocalizedError {
+    let category: String
+    let message: String
+    var errorDescription: String? { message }
+}
+
+private func kgtEncodedFailure(_ category: String, _ message: String) -> String {
+    return "KGTERR|\(category)|\(message)"
 }
 
 @available(iOS 18.0, *)
@@ -42,7 +60,7 @@ private struct KGTOfflineTranslationTaskView: View {
                 } catch {
                     guard !didComplete else { return }
                     didComplete = true
-                    completion(nil, error.localizedDescription)
+                    completion(nil, kgtEncodedFailure("session_failed", error.localizedDescription))
                 }
             }
     }
@@ -125,7 +143,7 @@ private func kgtStartTranslationTask(
         guard !Task.isCancelled else { return }
         owner.finish(
             nil,
-            errorMessage: "Apple Translation không phản hồi sau 30 giây. Hãy kiểm tra gói ngôn ngữ hoặc thử lại."
+            errorMessage: kgtEncodedFailure("timeout", "Apple Translation không phản hồi sau 30 giây. Hãy kiểm tra gói ngôn ngữ hoặc thử lại.")
         )
     }
 }
@@ -142,7 +160,7 @@ public func KGTOfflineTranslate(
 ) {
     guard let callback else { return }
     guard let textPointer, let targetPointer else {
-        let message = "Yêu cầu dịch ngoại tuyến không hợp lệ."
+        let message = kgtEncodedFailure("invalid_request", "Yêu cầu dịch ngoại tuyến không hợp lệ.")
         message.withCString { callback(context, nil, $0) }
         return
     }
@@ -150,7 +168,7 @@ public func KGTOfflineTranslate(
     let text = String(cString: textPointer)
     let targetCode = String(cString: targetPointer)
     guard !text.isEmpty, !targetCode.isEmpty else {
-        let message = "Văn bản hoặc ngôn ngữ đích đang trống."
+        let message = kgtEncodedFailure("invalid_request", "Văn bản hoặc ngôn ngữ đích đang trống.")
         message.withCString { callback(context, nil, $0) }
         return
     }
@@ -163,27 +181,43 @@ public func KGTOfflineTranslate(
 
             let target = Locale.Language(identifier: targetCode)
             let availability = LanguageAvailability()
-            // Let Apple identify the source from the whole OCR sample instead of
-            // forcing a noisy single-label guess from a partial string.
-            let status = try await availability.status(for: text, to: target)
+            // Availability errors are reported separately from an unsupported pair.
+            do {
+                // Let Apple identify the source from the whole OCR sample instead of
+                // forcing a noisy single-label guess from a partial string.
+                let status = try await availability.status(for: text, to: target)
 
-            switch status {
-            case .installed, .supported:
-                try kgtStartTranslationTask(text: text, target: target) { translatedText, errorMessage in
-                    if let translatedText, !translatedText.isEmpty {
-                        translatedText.withCString { callback(context, $0, nil) }
-                    } else {
-                        let message = errorMessage ?? "Apple Translation không thể hoàn tất bản dịch."
-                        message.withCString { callback(context, nil, $0) }
+                switch status {
+                case .installed, .supported:
+                    try kgtStartTranslationTask(text: text, target: target) { translatedText, errorMessage in
+                        if let translatedText, !translatedText.isEmpty {
+                            translatedText.withCString { callback(context, $0, nil) }
+                        } else {
+                            let message = errorMessage ?? kgtEncodedFailure(
+                                "session_failed",
+                                "Apple Translation không thể hoàn tất bản dịch."
+                            )
+                            message.withCString { callback(context, nil, $0) }
+                        }
                     }
+                case .unsupported:
+                    throw KGTOfflineBridgeError.unsupportedLanguagePair
+                @unknown default:
+                    throw KGTOfflineBridgeError.unsupportedLanguagePair
                 }
-            case .unsupported:
-                throw KGTOfflineBridgeError.unsupportedLanguagePair
-            @unknown default:
-                throw KGTOfflineBridgeError.unsupportedLanguagePair
+            } catch let bridgeError as KGTOfflineBridgeError {
+                throw bridgeError
+            } catch {
+                throw KGTOfflineTranslationFailure(
+                    category: "model_not_ready",
+                    message: error.localizedDescription
+                )
             }
         } catch {
-            let message = error.localizedDescription
+            let category = (error as? KGTOfflineBridgeError)?.category
+                ?? (error as? KGTOfflineTranslationFailure)?.category
+                ?? "session_failed"
+            let message = kgtEncodedFailure(category, error.localizedDescription)
             message.withCString { callback(context, nil, $0) }
         }
     }
