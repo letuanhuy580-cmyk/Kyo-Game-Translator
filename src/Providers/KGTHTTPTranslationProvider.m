@@ -264,11 +264,9 @@ static void KGTOfflineTranslationDidComplete(
     }];
     BOOL cancelImmediately = NO;
     @synchronized (self) {
+        self.activeTask = task;
+        [task resume];
         cancelImmediately = self.cancellationRequested;
-        if (!cancelImmediately) {
-            self.activeTask = task;
-            [task resume];
-        }
     }
     if (cancelImmediately) [task cancel];
 }
