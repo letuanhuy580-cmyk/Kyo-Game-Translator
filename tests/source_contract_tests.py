@@ -411,7 +411,7 @@ class LiveGameRuntimeTests(unittest.TestCase):
         self.assertIn("[host drawViewHierarchyInRect:host.bounds afterScreenUpdates:YES]", capture)
         self.assertNotIn("rootView.hidden", capture)
         self.assertNotIn("CATransaction", capture)
-        self.assertIn("translation glass never covers the pixels", capture)
+        self.assertIn("translation frame is deliberately placed below the scan frame", capture)
 
     def test_capture_uses_original_host_window_and_crops_scan_region(self):
         self.assertIn("[host drawViewHierarchyInRect:host.bounds afterScreenUpdates:YES]", self.runtime)
