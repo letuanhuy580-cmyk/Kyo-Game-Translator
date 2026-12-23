@@ -420,6 +420,7 @@ class LiveGameRuntimeTests(unittest.TestCase):
     def test_capture_uses_original_host_window_and_crops_scan_region(self):
         self.assertIn("[host drawViewHierarchyInRect:host.bounds afterScreenUpdates:YES]", self.runtime)
         self.assertIn("cropImage:snapshot toHostRect:sourceRect", self.runtime)
+        self.assertIn("[self.scanFrame convertRect:self.scanFrame.bounds toView:self.hostWindow]", self.runtime)
         self.assertIn("recognizeTextInImage:crop", self.runtime)
         self.assertIn("self.rootView.hidden = YES", self.runtime)
         self.assertIn("[CATransaction begin]", self.runtime)
