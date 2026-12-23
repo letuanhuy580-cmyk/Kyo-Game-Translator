@@ -150,16 +150,18 @@ static KGTMoveHandleView *KGTCreateMoveHandleView(void) {
     CGContextAddLineToPoint(context, corners[7].x, corners[7].y);
     CGContextStrokePath(context);
 
-    CGContextSetFillColorWithColor(context, [UIColor colorWithRed:0.25 green:0.76 blue:1.0 alpha:0.95].CGColor);
-    CGRect pill = CGRectMake(7, 7, MIN(148, MAX(86, self.bounds.size.width - 14)), 20);
-    UIBezierPath *path = [UIBezierPath bezierPathWithRoundedRect:pill cornerRadius:7];
-    [path fill];
+    if (self.caption.length > 0) {
+        CGContextSetFillColorWithColor(context, [UIColor colorWithRed:0.25 green:0.76 blue:1.0 alpha:0.95].CGColor);
+        CGRect pill = CGRectMake(7, 7, MIN(148, MAX(86, self.bounds.size.width - 14)), 20);
+        UIBezierPath *path = [UIBezierPath bezierPathWithRoundedRect:pill cornerRadius:7];
+        [path fill];
 
-    NSDictionary *attributes = @{
-        NSFontAttributeName: [UIFont systemFontOfSize:9 weight:UIFontWeightBold],
-        NSForegroundColorAttributeName: UIColor.whiteColor
-    };
-    [self.caption drawInRect:CGRectInset(pill, 6, 3) withAttributes:attributes];
+        NSDictionary *attributes = @{
+            NSFontAttributeName: [UIFont systemFontOfSize:9 weight:UIFontWeightBold],
+            NSForegroundColorAttributeName: UIColor.whiteColor
+        };
+        [self.caption drawInRect:CGRectInset(pill, 6, 3) withAttributes:attributes];
+    }
 }
 
 @end
@@ -681,8 +683,8 @@ static KGTMoveHandleView *KGTCreateMoveHandleView(void) {
     if (self) {
         _ocrAdapter = [[KGTVisionOCRAdapter alloc] init];
         _translationService = [[KGTTranslationService alloc] init];
-        _scanNormalizedRect = CGRectMake(0.12, 0.28, 0.76, 0.18);
-        _translationNormalizedRect = _scanNormalizedRect;
+        _scanNormalizedRect = CGRectMake(0.12, 0.68, 0.76, 0.27);
+        _translationNormalizedRect = CGRectMake(0.12, 0.375, 0.76, 0.27);
         _lastRecognizedText = @"";
         _pendingText = @"";
         _ocrStatusText = @"Đang khởi tạo bộ quét";
@@ -925,11 +927,14 @@ static KGTMoveHandleView *KGTCreateMoveHandleView(void) {
     scanFrame.size.height = MIN(maxHeight, MAX(52.0, scanFrame.size.height));
     scanFrame.origin.x = MIN(MAX(0.0, scanFrame.origin.x),
                              MAX(0.0, bounds.size.width - scanFrame.size.width));
-    CGFloat maxY = MAX(0.0, bounds.size.height - (scanFrame.size.height * 2.0 + gap));
-    scanFrame.origin.y = MIN(MAX(0.0, scanFrame.origin.y), maxY);
+    CGFloat minY = scanFrame.size.height + gap;
+    CGFloat maxY = MAX(minY, bounds.size.height - scanFrame.size.height);
+    scanFrame.origin.y = MIN(MAX(minY, scanFrame.origin.y), maxY);
 
+    // The source game's dialogue is commonly near the bottom edge. Keep the
+    // translation panel immediately ABOVE the scan region, not below it.
     CGRect translationRect = CGRectMake(scanFrame.origin.x,
-                                        CGRectGetMaxY(scanFrame) + gap,
+                                        scanFrame.origin.y - scanFrame.size.height - gap,
                                         scanFrame.size.width,
                                         scanFrame.size.height);
     self.scanFrame.frame = scanFrame;
@@ -1075,7 +1080,7 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
 }
 
 - (void)resetRegionFrames {
-    self.scanNormalizedRect = CGRectMake(0.12, 0.22, 0.76, 0.18);
+    self.scanNormalizedRect = CGRectMake(0.12, 0.68, 0.76, 0.27);
     [self updateFrameLayout];
 }
 
