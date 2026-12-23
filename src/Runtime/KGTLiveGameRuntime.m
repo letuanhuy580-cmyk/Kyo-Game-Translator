@@ -1555,6 +1555,7 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
                     @"host_unavailable": @"không thể khởi tạo bộ dịch",
                     @"network_error": @"lỗi mạng",
                     @"provider_error": @"lỗi nhà cung cấp",
+                    @"configuration_missing": @"chưa cấu hình AI ngữ cảnh",
                     @"invalid_request": @"yêu cầu dịch không hợp lệ"
                 };
                 NSString *reasonLabel = reasonLabels[category] ?: @"dịch thất bại";
