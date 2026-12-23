@@ -121,7 +121,7 @@ class RoutingContractTests(unittest.TestCase):
 
     def test_hybrid_retains_quick_result_if_refinement_fails(self):
         hybrid = self.service[self.service.index("- (void)translateHybridText:"):]
-        failure = hybrid.index("if (refineError || refinedText.length == 0)")
+        failure = hybrid.index("if (annotatedRefineError || refinedText.length == 0)")
         retained = hybrid.index("deliverText:quickText final:YES error:refineError", failure)
         self.assertGreater(retained, failure)
 
