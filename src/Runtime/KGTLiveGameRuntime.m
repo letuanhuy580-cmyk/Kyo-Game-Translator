@@ -805,7 +805,8 @@ static KGTMoveHandleView *KGTCreateMoveHandleView(void) {
 
 - (void)buildOverlay {
     KGTLiveRegionFrameView *scan = [[KGTLiveRegionFrameView alloc] initWithFrame:CGRectZero];
-    scan.caption = @"VÙNG QUÉT + DỊCH  •  ĐÃ LIÊN KẾT";
+    scan.caption = @"";
+    scan.accessibilityLabel = @"Vùng quét văn bản";
     scan.layer.cornerRadius = 8;
     scan.clipsToBounds = NO;
     scan.userInteractionEnabled = NO;
@@ -884,13 +885,11 @@ static KGTMoveHandleView *KGTCreateMoveHandleView(void) {
 - (void)updateFrameLayout {
     if (!self.rootView) return;
     CGRect bounds = self.rootView.bounds;
-    self.scanFrame.frame = CGRectMake(self.scanNormalizedRect.origin.x * bounds.size.width,
-                                      self.scanNormalizedRect.origin.y * bounds.size.height,
-                                      self.scanNormalizedRect.size.width * bounds.size.width,
-                                      self.scanNormalizedRect.size.height * bounds.size.height);
-    // One canonical geometry prevents the OCR crop and translation HUD from drifting apart.
-    self.translationNormalizedRect = self.scanNormalizedRect;
-    self.translationFrame.frame = self.scanFrame.frame;
+    CGRect scanRect = CGRectMake(self.scanNormalizedRect.origin.x * bounds.size.width,
+                                 self.scanNormalizedRect.origin.y * bounds.size.height,
+                                 self.scanNormalizedRect.size.width * bounds.size.width,
+                                 self.scanNormalizedRect.size.height * bounds.size.height);
+    [self applyLinkedScanFrame:scanRect];
     CGFloat barWidth = MIN(480.0, MAX(270.0, bounds.size.width - 20.0));
     CGFloat barHeight = 46.0;
     self.toolbar.frame = CGRectMake((bounds.size.width - barWidth) / 2.0,
@@ -908,13 +907,33 @@ static KGTMoveHandleView *KGTCreateMoveHandleView(void) {
                       frame.size.width / size.width, frame.size.height / size.height);
 }
 
-- (CGRect)clampedFrame:(CGRect)frame {
+- (CGFloat)linkedFrameGap {
+    return MIN(36.0, MAX(16.0, self.rootView.bounds.size.height * 0.035));
+}
+
+// Keep scan and translation frames linked in size and movement, but vertically
+// separated so the translation glass never covers the pixels being OCR'd.
+- (void)applyLinkedScanFrame:(CGRect)scanFrame {
+    if (!self.rootView || !self.scanFrame || !self.translationFrame) return;
     CGRect bounds = self.rootView.bounds;
-    frame.size.width = MIN(bounds.size.width, MAX(120.0, frame.size.width));
-    frame.size.height = MIN(bounds.size.height, MAX(52.0, frame.size.height));
-    frame.origin.x = MIN(MAX(0.0, frame.origin.x), MAX(0.0, bounds.size.width - frame.size.width));
-    frame.origin.y = MIN(MAX(0.0, frame.origin.y), MAX(0.0, bounds.size.height - frame.size.height));
-    return frame;
+    CGFloat gap = [self linkedFrameGap];
+    CGFloat maxHeight = MAX(52.0, (bounds.size.height - gap) / 2.0);
+
+    scanFrame.size.width = MIN(bounds.size.width, MAX(88.0, scanFrame.size.width));
+    scanFrame.size.height = MIN(maxHeight, MAX(52.0, scanFrame.size.height));
+    scanFrame.origin.x = MIN(MAX(0.0, scanFrame.origin.x),
+                             MAX(0.0, bounds.size.width - scanFrame.size.width));
+    CGFloat maxY = MAX(0.0, bounds.size.height - (scanFrame.size.height * 2.0 + gap));
+    scanFrame.origin.y = MIN(MAX(0.0, scanFrame.origin.y), maxY);
+
+    CGRect translationRect = CGRectMake(scanFrame.origin.x,
+                                        CGRectGetMaxY(scanFrame) + gap,
+                                        scanFrame.size.width,
+                                        scanFrame.size.height);
+    self.scanFrame.frame = scanFrame;
+    self.translationFrame.frame = translationRect;
+    self.scanNormalizedRect = [self normalizedRectForFrame:scanFrame];
+    self.translationNormalizedRect = [self normalizedRectForFrame:translationRect];
 }
 
 - (void)installResizeGestureOnHandle:(UIView *)handle corner:(NSInteger)corner {
@@ -931,35 +950,31 @@ static KGTMoveHandleView *KGTCreateMoveHandleView(void) {
     UIView *frameView = gesture.view.superview;
     if (frameView != self.translationFrame) return;
     CGPoint delta = [gesture translationInView:self.rootView];
-    CGRect frame = frameView.frame;
+    CGRect scanRect = self.scanFrame.frame;
     CGFloat minWidth = 88.0;
     CGFloat minHeight = 52.0;
 
     if (gesture.view.tag == 1) {
-        CGFloat right = CGRectGetMaxX(frame);
-        CGFloat bottom = CGRectGetMaxY(frame);
-        CGFloat newX = MIN(right - minWidth, MAX(0.0, frame.origin.x + delta.x));
-        CGFloat newY = MIN(bottom - minHeight, MAX(0.0, frame.origin.y + delta.y));
-        frame.origin.x = newX;
-        frame.origin.y = newY;
-        frame.size.width = right - newX;
-        frame.size.height = bottom - newY;
+        CGFloat right = CGRectGetMaxX(scanRect);
+        CGFloat bottom = CGRectGetMaxY(scanRect);
+        CGFloat newX = MIN(right - minWidth, MAX(0.0, scanRect.origin.x + delta.x));
+        CGFloat newY = MIN(bottom - minHeight, MAX(0.0, scanRect.origin.y + delta.y));
+        scanRect.origin.x = newX;
+        scanRect.origin.y = newY;
+        scanRect.size.width = right - newX;
+        scanRect.size.height = bottom - newY;
     } else {
-        frame.size.width = MAX(minWidth, frame.size.width + delta.x);
-        frame.size.height = MAX(minHeight, frame.size.height + delta.y);
+        scanRect.size.width = MAX(minWidth, scanRect.size.width + delta.x);
+        scanRect.size.height = MAX(minHeight, scanRect.size.height + delta.y);
     }
 
-    frameView.frame = [self clampedFrame:frame];
+    [self applyLinkedScanFrame:scanRect];
     [gesture setTranslation:CGPointZero inView:self.rootView];
-
-    CGRect sharedRect = [self normalizedRectForFrame:frameView.frame];
-    self.scanNormalizedRect = sharedRect;
-    self.translationNormalizedRect = sharedRect;
-    self.scanFrame.frame = frameView.frame;
+    CGRect linkedRect = self.scanNormalizedRect;
     [self recordDiagnostic:[NSString stringWithFormat:
         @"frame.linked.resize x=%.3f y=%.3f w=%.3f h=%.3f",
-        sharedRect.origin.x, sharedRect.origin.y,
-        sharedRect.size.width, sharedRect.size.height]];
+        linkedRect.origin.x, linkedRect.origin.y,
+        linkedRect.size.width, linkedRect.size.height]];
 }
 
 - (void)installMoveGestureOnHandle:(UIView *)handle {
@@ -986,20 +1001,17 @@ static KGTMoveHandleView *KGTCreateMoveHandleView(void) {
 
     CGPoint delta = [gesture translationInView:self.rootView];
     if (fabs(delta.x) < 0.01 && fabs(delta.y) < 0.01) return;
-    CGRect frame = frameView.frame;
-    frame.origin.x += delta.x;
-    frame.origin.y += delta.y;
-    frameView.frame = [self clampedFrame:frame];
+    CGRect scanRect = self.scanFrame.frame;
+    scanRect.origin.x += delta.x;
+    scanRect.origin.y += delta.y;
+    [self applyLinkedScanFrame:scanRect];
     [gesture setTranslation:CGPointZero inView:self.rootView];
 
-    CGRect sharedRect = [self normalizedRectForFrame:frameView.frame];
-    self.scanNormalizedRect = sharedRect;
-    self.translationNormalizedRect = sharedRect;
-    self.scanFrame.frame = frameView.frame;
+    CGRect linkedRect = self.scanNormalizedRect;
     [self recordDiagnostic:[NSString stringWithFormat:
         @"frame.linked.move x=%.3f y=%.3f w=%.3f h=%.3f",
-        sharedRect.origin.x, sharedRect.origin.y,
-        sharedRect.size.width, sharedRect.size.height]];
+        linkedRect.origin.x, linkedRect.origin.y,
+        linkedRect.size.width, linkedRect.size.height]];
 }
 
 - (BOOL)gestureRecognizer:(UIGestureRecognizer *)gestureRecognizer
@@ -1061,8 +1073,7 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
 }
 
 - (void)resetRegionFrames {
-    self.scanNormalizedRect = CGRectMake(0.12, 0.28, 0.76, 0.18);
-    self.translationNormalizedRect = self.scanNormalizedRect;
+    self.scanNormalizedRect = CGRectMake(0.12, 0.22, 0.76, 0.18);
     [self updateFrameLayout];
 }
 
@@ -1215,24 +1226,11 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
 
     CGFloat scale = host.screen.scale > 0 ? host.screen.scale : UIScreen.mainScreen.scale;
     UIGraphicsBeginImageContextWithOptions(host.bounds.size, NO, scale);
-    // Exclude Kyo from the OCR image. Keep this visibility toggle inside one
-    // disabled-actions transaction so no intermediate hidden frame is presented.
-    BOOL wasOverlayHidden = self.rootView.hidden;
-    [CATransaction begin];
-    [CATransaction setDisableActions:YES];
-    self.rootView.hidden = YES;
-    [CATransaction commit];
-
-    // The previous implementation restored the overlay before its hide transaction
-    // was committed. UIKit could therefore snapshot the visible translation HUD
-    // when both regions overlapped. Commit the exclusion first, then draw the host.
-    BOOL rendered = [host drawViewHierarchyInRect:host.bounds afterScreenUpdates:YES];
+    // The linked translation frame is deliberately placed below the scan frame.
+    // No overlay visibility changes are needed, so the game UI never flashes
+    // during the recurring OCR capture.
+    BOOL rendered = [host drawViewHierarchyInRect:host.bounds afterScreenUpdates:NO];
     UIImage *image = rendered ? UIGraphicsGetImageFromCurrentImageContext() : nil;
-
-    [CATransaction begin];
-    [CATransaction setDisableActions:YES];
-    self.rootView.hidden = wasOverlayHidden;
-    [CATransaction commit];
     UIGraphicsEndImageContext();
     return image;
 }
