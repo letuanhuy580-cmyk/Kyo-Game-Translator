@@ -649,6 +649,7 @@ static KGTMoveHandleView *KGTCreateMoveHandleView(void) {
 @property (nonatomic, strong) NSMutableArray<NSString *> *diagnosticEntries;
 @property (nonatomic, copy) NSString *lastOCRCandidateNormalized;
 @property (nonatomic) NSUInteger ocrCandidateStableCount;
+@property (nonatomic) BOOL hasDispatchedEarlyDraftForCurrentStabilityWindow;
 @property (nonatomic, strong) KGTTouchProbeRecognizer *touchProbe;
 @property (nonatomic, strong) NSMutableArray<NSString *> *probeEntries;
 - (void)recordDiagnostic:(NSString *)event;
@@ -1331,10 +1332,13 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
             BOOL isNewCandidate = comparisonKey.length > 0 && ![comparisonKey isEqualToString:lastAcceptedKey];
             BOOL canDispatchEarlyDraft = strongSelf.ocrCandidateStableCount == 1 &&
                 averageConfidence >= 0.90 && text.length >= 12 &&
-                isNewCandidate && !strongSelf.translationInFlight;
+                isNewCandidate && !strongSelf.translationInFlight &&
+                !strongSelf.hasDispatchedEarlyDraftForCurrentStabilityWindow &&
+                strongSelf.translationMode != KGTTranslationModeAIContext;
 
             if (canDispatchEarlyDraft) {
                 strongSelf.lastRecognizedText = text;
+                strongSelf.hasDispatchedEarlyDraftForCurrentStabilityWindow = YES;
                 [strongSelf recordDiagnostic:[NSString stringWithFormat:
                     @"ocr.draft.accepted chars=%lu confidence=%.2f policy=first_high_confidence_candidate",
                     (unsigned long)text.length, averageConfidence]];
@@ -1348,6 +1352,7 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
 
         NSString *lastAcceptedKey = [strongSelf normalizedOCRComparisonKey:strongSelf.lastRecognizedText ?: @""];
         if ([comparisonKey isEqualToString:lastAcceptedKey]) {
+            strongSelf.hasDispatchedEarlyDraftForCurrentStabilityWindow = NO;
             [strongSelf recordDiagnostic:[NSString stringWithFormat:
                 @"ocr.stable chars=%lu confidence=%.2f stable=2/2",
                 (unsigned long)text.length, averageConfidence]];
