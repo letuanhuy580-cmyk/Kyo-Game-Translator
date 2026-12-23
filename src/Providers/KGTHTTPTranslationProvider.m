@@ -14,6 +14,8 @@ static NSString * const KGTGameAIContextPromptKey = @"KGTGameAIContextPrompt";
 @property (nonatomic, strong) KGTProviderAccount *account;
 @property (nonatomic, strong) KGTCredentialVault *credentialVault;
 @property (nonatomic, strong) NSURLSession *session;
+@property (nonatomic, strong, nullable) NSURLSessionDataTask *activeTask;
+@property (nonatomic) BOOL cancellationRequested;
 @end
 
 static void KGTOfflineTranslationDidComplete(
@@ -69,6 +71,16 @@ static void KGTOfflineTranslationDidComplete(
         _session = [NSURLSession sessionWithConfiguration:sessionConfiguration];
     }
     return self;
+}
+
+- (void)cancelActiveRequest {
+    NSURLSessionDataTask *task = nil;
+    @synchronized (self) {
+        self.cancellationRequested = YES;
+        task = self.activeTask;
+        self.activeTask = nil;
+    }
+    if (task) [task cancel];
 }
 
 - (NSError *)errorWithCode:(NSInteger)code description:(NSString *)description {
@@ -223,6 +235,9 @@ static void KGTOfflineTranslationDidComplete(
     KGTHTTPTranslationProvider *retainedProvider = self;
     NSURLSessionDataTask *task=[self.session dataTaskWithRequest:request completionHandler:^(NSData *data,NSURLResponse *response,NSError *networkError){
         KGTHTTPTranslationProvider *strongSelf = retainedProvider;
+        @synchronized (strongSelf) {
+            strongSelf.activeTask = nil;
+        }
         if(networkError){completion(nil,networkError);return;}
         NSHTTPURLResponse *http=(NSHTTPURLResponse *)response;
         if(![http isKindOfClass:NSHTTPURLResponse.class]){completion(nil,[strongSelf errorWithCode:15 description:@"Provider returned an invalid HTTP response."]);return;}
@@ -247,7 +262,15 @@ static void KGTOfflineTranslationDidComplete(
         if(translated.length==0){completion(nil,[strongSelf errorWithCode:17 description:@"Provider response did not contain a translation."]);return;}
         completion(translated,nil);
     }];
-    [task resume];
+    BOOL cancelImmediately = NO;
+    @synchronized (self) {
+        cancelImmediately = self.cancellationRequested;
+        if (!cancelImmediately) {
+            self.activeTask = task;
+            [task resume];
+        }
+    }
+    if (cancelImmediately) [task cancel];
 }
 
 - (NSString *)extractTranslationFromPayload:(NSDictionary *)payload provider:(NSString *)provider {
