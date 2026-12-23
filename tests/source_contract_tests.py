@@ -390,16 +390,32 @@ class LiveGameRuntimeTests(unittest.TestCase):
         self.assertIn("KGTStartLiveGameTranslator()", self.tweak)
         self.assertIn("void KGTStartLiveGameTranslator(void)", self.runtime)
 
-    def test_two_independent_adjustable_regions_exist(self):
+    def test_scan_and_translation_regions_are_linked_to_one_geometry(self):
         self.assertIn("KGTLiveRegionFrameView", self.runtime)
         self.assertIn("KGTLiveTranslationFrameView", self.runtime)
         self.assertIn("scanNormalizedRect", self.runtime)
-        self.assertIn("translationNormalizedRect", self.runtime)
-        self.assertIn("topLeftHandle", self.runtime)
-        self.assertIn("bottomRightHandle", self.runtime)
-        self.assertIn("handleCornerResize:", self.runtime)
+        self.assertIn("translationNormalizedRect = self.scanNormalizedRect", self.runtime)
+        self.assertIn("self.translationFrame.frame = self.scanFrame.frame", self.runtime)
+        self.assertIn("self.scanNormalizedRect = sharedRect", self.runtime)
+        self.assertIn("self.translationNormalizedRect = sharedRect", self.runtime)
+        self.assertIn("scan.userInteractionEnabled = NO", self.runtime)
+        self.assertIn("scan.showsHandles = NO", self.runtime)
+        self.assertIn("frameView != self.translationFrame", self.runtime)
         self.assertIn("CGRectMake(1, 1, 30, 30)", self.runtime)
         self.assertIn("bottomRightHandle.frame = CGRectMake(MAX(0, self.bounds.size.width - 31)", self.runtime)
+
+    def test_snapshot_commits_overlay_exclusion_before_render_and_restores_after(self):
+        capture = self.runtime[self.runtime.index("- (UIImage *)snapshotOfHostWindow"):]
+        capture = capture[:capture.index("- (UIImage *)cropImage:")]
+        hide = capture.index("self.rootView.hidden = YES")
+        first_commit = capture.index("[CATransaction commit]", hide)
+        render = capture.index("[host drawViewHierarchyInRect:host.bounds afterScreenUpdates:YES]")
+        restore = capture.index("self.rootView.hidden = wasOverlayHidden")
+        second_commit = capture.index("[CATransaction commit]", restore)
+        self.assertLess(hide, first_commit)
+        self.assertLess(first_commit, render)
+        self.assertLess(render, restore)
+        self.assertLess(restore, second_commit)
 
     def test_capture_uses_original_host_window_and_crops_scan_region(self):
         self.assertIn("[host drawViewHierarchyInRect:host.bounds afterScreenUpdates:YES]", self.runtime)
