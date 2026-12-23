@@ -15,6 +15,7 @@ static NSString * const KGTOfflineModelIdentifier = @"apple-translation-local";
 @property (nonatomic, strong) KGTProviderAccountStore *accountStore;
 @property (nonatomic, strong) KGTConnectionProfileStore *profileStore;
 @property (nonatomic, strong) KGTCredentialVault *credentialVault;
+@property (nonatomic, strong) NSMutableSet<KGTHTTPTranslationProvider *> *activeProviders;
 @end
 
 @implementation KGTTranslationService
@@ -25,8 +26,34 @@ static NSString * const KGTOfflineModelIdentifier = @"apple-translation-local";
         _accountStore = [[KGTProviderAccountStore alloc] init];
         _profileStore = [[KGTConnectionProfileStore alloc] init];
         _credentialVault = [[KGTCredentialVault alloc] init];
+        _activeProviders = [NSMutableSet set];
     }
     return self;
+}
+
+- (void)registerProvider:(KGTHTTPTranslationProvider *)provider {
+    if (!provider) return;
+    @synchronized (self) {
+        [self.activeProviders addObject:provider];
+    }
+}
+
+- (void)unregisterProvider:(KGTHTTPTranslationProvider *)provider {
+    if (!provider) return;
+    @synchronized (self) {
+        [self.activeProviders removeObject:provider];
+    }
+}
+
+- (NSUInteger)cancelPendingTranslations {
+    NSArray<KGTHTTPTranslationProvider *> *providers = nil;
+    @synchronized (self) {
+        providers = self.activeProviders.allObjects;
+    }
+    for (KGTHTTPTranslationProvider *provider in providers) {
+        [provider cancelActiveRequest];
+    }
+    return providers.count;
 }
 
 - (void)deliverText:(NSString *)text
@@ -255,12 +282,14 @@ static NSString * const KGTOfflineModelIdentifier = @"apple-translation-local";
         return;
     }
 
+    [self registerProvider:provider];
     [self runProvider:provider
                  text:normalizedText
        sourceLanguage:sourceLanguage
        targetLanguage:normalizedTarget
                  mode:mode
            completion:^(NSString * _Nullable translatedText, NSError * _Nullable error) {
+        [self unregisterProvider:provider];
         [self deliverText:translatedText final:YES error:error completion:completion];
     }];
 }
@@ -278,12 +307,14 @@ static NSString * const KGTOfflineModelIdentifier = @"apple-translation-local";
         return;
     }
 
+    [self registerProvider:quickProvider];
     [self runProvider:quickProvider
                  text:text
        sourceLanguage:sourceLanguage
        targetLanguage:targetLanguage
                  mode:KGTTranslationModeQuick
            completion:^(NSString * _Nullable quickText, NSError * _Nullable quickError) {
+        [self unregisterProvider:quickProvider];
         if (quickError || quickText.length == 0) {
             [self deliverText:nil final:YES error:quickError ?: [self serviceError:6 message:@"Quick translation returned no text."]
                    completion:completion];
@@ -302,12 +333,14 @@ static NSString * const KGTOfflineModelIdentifier = @"apple-translation-local";
             return;
         }
 
+        [self registerProvider:aiProvider];
         KGTTranslationPipeline *refinementPipeline = [[KGTTranslationPipeline alloc] initWithProvider:aiProvider];
         [refinementPipeline refineText:text
                       quickTranslation:quickText
                         sourceLanguage:sourceLanguage
                         targetLanguage:targetLanguage
                             completion:^(NSString * _Nullable refinedText, NSError * _Nullable refineError) {
+            [self unregisterProvider:aiProvider];
             if (refineError || refinedText.length == 0) {
                 // Keep the successful Quick text if refinement fails.
                 [self deliverText:quickText final:YES error:refineError completion:completion];
