@@ -45,6 +45,7 @@ static KGTMoveHandleView *KGTCreateMoveHandleView(void) {
 @interface KGTLiveRegionFrameView : UIView
 @property (nonatomic, copy) NSString *caption;
 @property (nonatomic) BOOL showsEditingChrome;
+@property (nonatomic) BOOL showsHandles;
 @property (nonatomic, strong) UIView *topLeftHandle;
 @property (nonatomic, strong) UIView *bottomRightHandle;
 @property (nonatomic, strong) KGTMoveHandleView *moveHandle;
@@ -59,6 +60,7 @@ static KGTMoveHandleView *KGTCreateMoveHandleView(void) {
         self.opaque = NO;
         self.userInteractionEnabled = YES;
         _showsEditingChrome = YES;
+        _showsHandles = YES;
         _caption = @"";
         self.clipsToBounds = NO;
         self.accessibilityLabel = @"Editable translation region";
@@ -98,10 +100,17 @@ static KGTMoveHandleView *KGTCreateMoveHandleView(void) {
 
 - (void)setShowsEditingChrome:(BOOL)value {
     _showsEditingChrome = value;
-    self.topLeftHandle.hidden = !value;
-    self.bottomRightHandle.hidden = !value;
-    self.moveHandle.hidden = !value;
+    self.topLeftHandle.hidden = !value || !self.showsHandles;
+    self.bottomRightHandle.hidden = !value || !self.showsHandles;
+    self.moveHandle.hidden = !value || !self.showsHandles;
     [self setNeedsDisplay];
+}
+
+- (void)setShowsHandles:(BOOL)value {
+    _showsHandles = value;
+    self.topLeftHandle.hidden = !self.showsEditingChrome || !value;
+    self.bottomRightHandle.hidden = !self.showsEditingChrome || !value;
+    self.moveHandle.hidden = !self.showsEditingChrome || !value;
 }
 
 - (void)setCaption:(NSString *)caption {
@@ -796,9 +805,11 @@ static KGTMoveHandleView *KGTCreateMoveHandleView(void) {
 
 - (void)buildOverlay {
     KGTLiveRegionFrameView *scan = [[KGTLiveRegionFrameView alloc] initWithFrame:CGRectZero];
-    scan.caption = @"1  VÙNG QUÉT  •  KÉO / BÓP ĐỂ CHỈNH";
+    scan.caption = @"VÙNG QUÉT + DỊCH  •  ĐÃ LIÊN KẾT";
     scan.layer.cornerRadius = 8;
     scan.clipsToBounds = NO;
+    scan.userInteractionEnabled = NO;
+    scan.showsHandles = NO;
     [self.rootView addSubview:scan];
     self.scanFrame = scan;
 
@@ -806,11 +817,11 @@ static KGTMoveHandleView *KGTCreateMoveHandleView(void) {
     [self.rootView addSubview:translation];
     self.translationFrame = translation;
 
-    [self installResizeGestureOnHandle:scan.topLeftHandle corner:1];
-    [self installResizeGestureOnHandle:scan.bottomRightHandle corner:2];
+    // The two logical regions share one rectangle. The visible translation frame
+    // owns the handles; the scan frame remains a passive outline above it.
+    [self.rootView bringSubviewToFront:scan];
     [self installResizeGestureOnHandle:translation.topLeftHandle corner:1];
     [self installResizeGestureOnHandle:translation.bottomRightHandle corner:2];
-    [self installMoveGestureOnHandle:scan.moveHandle];
     [self installMoveGestureOnHandle:translation.moveHandle];
 
     UIVisualEffectView *bar = [[UIVisualEffectView alloc] initWithEffect:
@@ -877,10 +888,9 @@ static KGTMoveHandleView *KGTCreateMoveHandleView(void) {
                                       self.scanNormalizedRect.origin.y * bounds.size.height,
                                       self.scanNormalizedRect.size.width * bounds.size.width,
                                       self.scanNormalizedRect.size.height * bounds.size.height);
-    self.translationFrame.frame = CGRectMake(self.translationNormalizedRect.origin.x * bounds.size.width,
-                                             self.translationNormalizedRect.origin.y * bounds.size.height,
-                                             self.translationNormalizedRect.size.width * bounds.size.width,
-                                             self.translationNormalizedRect.size.height * bounds.size.height);
+    // One canonical geometry prevents the OCR crop and translation HUD from drifting apart.
+    self.translationNormalizedRect = self.scanNormalizedRect;
+    self.translationFrame.frame = self.scanFrame.frame;
     CGFloat barWidth = MIN(480.0, MAX(270.0, bounds.size.width - 20.0));
     CGFloat barHeight = 46.0;
     self.toolbar.frame = CGRectMake((bounds.size.width - barWidth) / 2.0,
@@ -919,6 +929,7 @@ static KGTMoveHandleView *KGTCreateMoveHandleView(void) {
 - (void)handleCornerResize:(UIPanGestureRecognizer *)gesture {
     if (self.locked || !gesture.view.superview) return;
     UIView *frameView = gesture.view.superview;
+    if (frameView != self.translationFrame) return;
     CGPoint delta = [gesture translationInView:self.rootView];
     CGRect frame = frameView.frame;
     CGFloat minWidth = 88.0;
@@ -941,11 +952,14 @@ static KGTMoveHandleView *KGTCreateMoveHandleView(void) {
     frameView.frame = [self clampedFrame:frame];
     [gesture setTranslation:CGPointZero inView:self.rootView];
 
-    if (frameView == self.scanFrame) {
-        self.scanNormalizedRect = [self normalizedRectForFrame:frameView.frame];
-    } else if (frameView == self.translationFrame) {
-        self.translationNormalizedRect = [self normalizedRectForFrame:frameView.frame];
-    }
+    CGRect sharedRect = [self normalizedRectForFrame:frameView.frame];
+    self.scanNormalizedRect = sharedRect;
+    self.translationNormalizedRect = sharedRect;
+    self.scanFrame.frame = frameView.frame;
+    [self recordDiagnostic:[NSString stringWithFormat:
+        @"frame.linked.resize x=%.3f y=%.3f w=%.3f h=%.3f",
+        sharedRect.origin.x, sharedRect.origin.y,
+        sharedRect.size.width, sharedRect.size.height]];
 }
 
 - (void)installMoveGestureOnHandle:(UIView *)handle {
@@ -962,11 +976,10 @@ static KGTMoveHandleView *KGTCreateMoveHandleView(void) {
 - (void)handleFrameMove:(UIPanGestureRecognizer *)gesture {
     if (self.locked || !gesture.view) return;
     UIView *frameView = gesture.view.superview;
-    if (frameView != self.scanFrame && frameView != self.translationFrame) return;
+    if (frameView != self.translationFrame) return;
 
     if (gesture.state == UIGestureRecognizerStateBegan) {
-        [self recordDiagnostic:frameView == self.scanFrame
-            ? @"frame.move.begin region=scan" : @"frame.move.begin region=translation"];
+        [self recordDiagnostic:@"frame.linked.move.begin source=translation"];
         return;
     }
     if (gesture.state != UIGestureRecognizerStateChanged) return;
@@ -979,11 +992,14 @@ static KGTMoveHandleView *KGTCreateMoveHandleView(void) {
     frameView.frame = [self clampedFrame:frame];
     [gesture setTranslation:CGPointZero inView:self.rootView];
 
-    if (frameView == self.scanFrame) {
-        self.scanNormalizedRect = [self normalizedRectForFrame:frameView.frame];
-    } else {
-        self.translationNormalizedRect = [self normalizedRectForFrame:frameView.frame];
-    }
+    CGRect sharedRect = [self normalizedRectForFrame:frameView.frame];
+    self.scanNormalizedRect = sharedRect;
+    self.translationNormalizedRect = sharedRect;
+    self.scanFrame.frame = frameView.frame;
+    [self recordDiagnostic:[NSString stringWithFormat:
+        @"frame.linked.move x=%.3f y=%.3f w=%.3f h=%.3f",
+        sharedRect.origin.x, sharedRect.origin.y,
+        sharedRect.size.width, sharedRect.size.height]];
 }
 
 - (BOOL)gestureRecognizer:(UIGestureRecognizer *)gestureRecognizer
@@ -1205,8 +1221,16 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
     self.rootView.hidden = YES;
+    [CATransaction commit];
+
+    // The previous implementation restored the overlay before its hide transaction
+    // was committed. UIKit could therefore snapshot the visible translation HUD
+    // when both regions overlapped. Commit the exclusion first, then draw the host.
     BOOL rendered = [host drawViewHierarchyInRect:host.bounds afterScreenUpdates:YES];
     UIImage *image = rendered ? UIGraphicsGetImageFromCurrentImageContext() : nil;
+
+    [CATransaction begin];
+    [CATransaction setDisableActions:YES];
     self.rootView.hidden = wasOverlayHidden;
     [CATransaction commit];
     UIGraphicsEndImageContext();
