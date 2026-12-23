@@ -405,14 +405,31 @@ class LiveGameRuntimeTests(unittest.TestCase):
         self.assertIn("[host drawViewHierarchyInRect:host.bounds afterScreenUpdates:YES]", self.runtime)
         self.assertIn("cropImage:snapshot toHostRect:sourceRect", self.runtime)
         self.assertIn("recognizeTextInImage:crop", self.runtime)
-        self.assertIn("hide it briefly during", self.runtime)
         self.assertIn("self.rootView.hidden = YES", self.runtime)
+        self.assertIn("[CATransaction begin]", self.runtime)
+        self.assertIn("[CATransaction setDisableActions:YES]", self.runtime)
+        self.assertIn("[CATransaction commit]", self.runtime)
+        self.assertIn("#import <QuartzCore/QuartzCore.h>", self.runtime)
 
     def test_translation_runs_only_when_recognized_text_changes(self):
         self.assertIn("isEqualToString:strongSelf.lastRecognizedText", self.runtime)
         self.assertIn("translateChangedText:text", self.runtime)
         self.assertIn('targetLanguage:@"vi"', self.runtime)
         self.assertIn("KGTTranslationModeQuick", self.runtime)
+        self.assertIn("policy=latest_wins", self.runtime)
+        self.assertIn("activeTranslationRequestSequence", self.runtime)
+        self.assertIn("[self.translationService cancelPendingTranslations]", self.runtime)
+
+    def test_newest_translation_supersedes_slow_previous_request(self):
+        service = source("src/Core/KGTTranslationService.m")
+        provider = source("src/Providers/KGTHTTPTranslationProvider.m")
+        self.assertIn("- (NSUInteger)cancelPendingTranslations", service)
+        self.assertIn("[provider cancelActiveRequest]", service)
+        self.assertIn("- (void)cancelActiveRequest", provider)
+        self.assertIn("@property (nonatomic, strong, nullable) NSURLSessionDataTask *activeTask", provider)
+        self.assertIn("self.activeTask = task", provider)
+        self.assertIn("[task cancel]", provider)
+        self.assertIn("if (isFinal && ownsActiveSlot)", self.runtime)
 
     def test_lock_only_hides_editing_handles_and_toolbar(self):
         self.assertIn("unlockFromBubble", self.runtime)
