@@ -30,6 +30,7 @@ static BOOL KGTProviderSupportsAIContext(NSString *providerIdentifier) {
 - (void)activateOfflineTranslation;
 - (void)createProfileForAccount:(KGTProviderAccount *)account role:(KGTConnectionProfileRole)role suffix:(NSString *)suffix;
 - (void)ensureAIContextProfileForAccount:(KGTProviderAccount *)account;
+- (void)confirmConnectionTestForAccount:(KGTProviderAccount *)account mode:(KGTTranslationMode)mode;
 @end
 
 @implementation KGTAPIManagerViewController
@@ -695,10 +696,10 @@ static BOOL KGTProviderSupportsAIContext(NSString *providerIdentifier) {
     UIAlertController *actions = [UIAlertController alertControllerWithTitle:account.displayName
                                                                       message:accountSummary
                                                                preferredStyle:UIAlertControllerStyleActionSheet];
-    [actions addAction:[UIAlertAction actionWithTitle:@"Kiểm tra kết nối"
+    [actions addAction:[UIAlertAction actionWithTitle:@"Kiểm tra kết nối nhanh"
                                                 style:UIAlertActionStyleDefault
                                               handler:^(__unused UIAlertAction *action) {
-        [self confirmConnectionTestForAccount:account];
+        [self confirmConnectionTestForAccount:account mode:KGTTranslationModeQuick];
     }]];
     if ([account.providerIdentifier isEqualToString:KGTProviderOpenAI] ||
         [account.providerIdentifier isEqualToString:KGTProviderGemini]) {
@@ -716,6 +717,11 @@ static BOOL KGTProviderSupportsAIContext(NSString *providerIdentifier) {
         }]];
     }
     if (KGTProviderSupportsAIContext(account.providerIdentifier)) {
+        [actions addAction:[UIAlertAction actionWithTitle:@"Kiểm tra AI ngữ cảnh"
+                                                    style:UIAlertActionStyleDefault
+                                                  handler:^(__unused UIAlertAction *action) {
+            [self confirmConnectionTestForAccount:account mode:KGTTranslationModeAIContext];
+        }]];
         [actions addAction:[UIAlertAction actionWithTitle:@"Tạo cấu hình AI ngữ cảnh"
                                                     style:UIAlertActionStyleDefault
                                                   handler:^(__unused UIAlertAction *action) {
@@ -739,13 +745,16 @@ static BOOL KGTProviderSupportsAIContext(NSString *providerIdentifier) {
     [self presentViewController:actions animated:YES completion:nil];
 }
 
-- (void)confirmConnectionTestForAccount:(KGTProviderAccount *)account {
+- (void)confirmConnectionTestForAccount:(KGTProviderAccount *)account mode:(KGTTranslationMode)mode {
     BOOL isOffline = [account.providerIdentifier isEqualToString:KGTProviderOffline];
+    BOOL isAIContext = mode == KGTTranslationModeAIContext;
     NSString *testMessage = isOffline
-        ? @"Kyo sẽ dịch câu thử bằng Apple Translation ngay trên thiết bị. Không gửi nội dung lên API và không cần API key. Hệ thống có thể yêu cầu tải gói ngôn ngữ phù hợp trước khi dịch."
-        : @"Kyo sẽ gửi câu thử ngắn “Hello” tới nhà cung cấp và yêu cầu dịch sang tiếng Việt. Không gửi văn bản game hoặc API key. Yêu cầu có thể dùng hạn mức hoặc phát sinh phí theo gói API.";
+        ? @"Kyo sẽ dịch câu thử bằng Apple Translation ngay trên thiết bị. Không gửi nội dung lên API và không cần API key. Cặp ngôn ngữ cần được Apple hỗ trợ."
+        : (isAIContext
+            ? @"Kyo sẽ gửi câu thử “Hello” bằng đúng chế độ AI ngữ cảnh tới nhà cung cấp. Đây là request API thật và có thể dùng hạn mức hoặc phát sinh phí theo gói API."
+            : @"Kyo sẽ gửi câu thử “Hello” bằng chế độ Dịch nhanh tới nhà cung cấp. Đây là request API thật và có thể dùng hạn mức hoặc phát sinh phí theo gói API.");
     UIAlertController *confirmation = [UIAlertController
-        alertControllerWithTitle:@"Kiểm tra kết nối?"
+        alertControllerWithTitle:isAIContext ? @"Kiểm tra AI ngữ cảnh?" : @"Kiểm tra kết nối?"
         message:testMessage
         preferredStyle:UIAlertControllerStyleAlert];
 
@@ -754,13 +763,13 @@ static BOOL KGTProviderSupportsAIContext(NSString *providerIdentifier) {
                                                      style:UIAlertActionStyleDefault
                                                    handler:^(__unused UIAlertAction *action) {
         __strong typeof(weakSelf) self = weakSelf;
-        if (!self) {
-            return;
-        }
+        if (!self) return;
 
         NSString *progressMessage = isOffline
             ? @"Đang dịch thử bằng Apple Translation trên thiết bị…"
-            : @"Đang gửi yêu cầu thử tới nhà cung cấp…";
+            : (isAIContext
+                ? @"Đang gửi yêu cầu AI ngữ cảnh tới nhà cung cấp…"
+                : @"Đang gửi yêu cầu Dịch nhanh tới nhà cung cấp…");
         UIAlertController *progress = [UIAlertController
             alertControllerWithTitle:@"Đang kiểm tra"
             message:progressMessage
@@ -774,20 +783,18 @@ static BOOL KGTProviderSupportsAIContext(NSString *providerIdentifier) {
             [provider translateText:@"Hello"
                     sourceLanguage:@"en"
                     targetLanguage:@"vi"
-                              mode:KGTTranslationModeQuick
+                              mode:mode
                         completion:^(NSString * _Nullable translatedText, NSError * _Nullable error) {
                 dispatch_async(dispatch_get_main_queue(), ^{
                     __strong typeof(weakSelf) strongSelf = weakSelf;
-                    if (!strongSelf) {
-                        return;
-                    }
+                    if (!strongSelf) return;
 
                     void (^showResult)(void) = ^{
                         if (error) {
-                            [strongSelf showMessage:@"Kiểm tra thất bại"
+                            [strongSelf showMessage:isAIContext ? @"Kiểm tra AI thất bại" : @"Kiểm tra thất bại"
                                            message:error.localizedDescription ?: @"Không thể hoàn tất yêu cầu tới nhà cung cấp."];
                         } else {
-                            [strongSelf showMessage:@"Kết nối thành công"
+                            [strongSelf showMessage:isAIContext ? @"AI kết nối thành công" : @"Kết nối thành công"
                                            message:[NSString stringWithFormat:@"Kết quả: %@", translatedText ?: @"(không có nội dung)"]];
                         }
                     };
@@ -804,7 +811,6 @@ static BOOL KGTProviderSupportsAIContext(NSString *providerIdentifier) {
     [confirmation addAction:[UIAlertAction actionWithTitle:@"Huỷ" style:UIAlertActionStyleCancel handler:nil]];
     [self presentViewController:confirmation animated:YES completion:nil];
 }
-
 - (void)confirmDeleteAccount:(KGTProviderAccount *)account {
     BOOL isOffline = [account.providerIdentifier isEqualToString:KGTProviderOffline];
     NSString *deleteMessage = isOffline
