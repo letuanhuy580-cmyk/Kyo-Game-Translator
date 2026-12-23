@@ -742,7 +742,8 @@ class OfflineTranslationContractTests(unittest.TestCase):
         self.assertIn("http.statusCode == 503 && retryCount < 2", self.provider)
         self.assertIn("retryCount + 1", self.provider)
         self.assertIn('errorInfo[@"KGTErrorCategory"] = @"service_unavailable"', self.provider)
-        self.assertIn('@"service_unavailable": @"Gemini đang quá tải tạm thời"', self.runtime)
+        runtime = source("src/Runtime/KGTLiveGameRuntime.m")
+        self.assertIn('@"service_unavailable": @"Gemini đang quá tải tạm thời"', runtime)
 
 class TranslationReliabilityTests(unittest.TestCase):
     @classmethod
