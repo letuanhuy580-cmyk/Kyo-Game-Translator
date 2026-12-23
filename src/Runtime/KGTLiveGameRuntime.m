@@ -691,8 +691,9 @@ static KGTMoveHandleView *KGTCreateMoveHandleView(void) {
 @property (nonatomic) BOOL hasDispatchedEarlyDraftForCurrentStabilityWindow;
 @property (nonatomic, strong) KGTTouchProbeRecognizer *touchProbe;
 @property (nonatomic, strong) NSMutableArray<NSString *> *probeEntries;
-- (CGFloat)linkedFrameGap;
-- (void)applyLinkedScanFrame:(CGRect)scanFrame;
+- (CGRect)normalizedRectForFrame:(CGRect)frame;
+- (CGRect)clampedFrame:(CGRect)frame;
+- (void)recordFrameGeometryDiagnostic;
 - (void)recordDiagnostic:(NSString *)event;
 - (NSString *)diagnosticLogText;
 @end
@@ -1308,7 +1309,7 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
 
     CGFloat scale = host.screen.scale > 0 ? host.screen.scale : UIScreen.mainScreen.scale;
     UIGraphicsBeginImageContextWithOptions(host.bounds.size, NO, scale);
-    // The linked translation frame is deliberately placed above the scan frame.
+    // The two independently positioned frames are kept out of the OCR crop.
     // No overlay visibility changes are needed, so the game UI never flashes
     // during the recurring OCR capture.
     BOOL rendered = [host drawViewHierarchyInRect:host.bounds afterScreenUpdates:YES];
