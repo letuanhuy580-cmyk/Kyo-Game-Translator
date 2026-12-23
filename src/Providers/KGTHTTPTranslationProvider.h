@@ -9,6 +9,8 @@ FOUNDATION_EXPORT NSString * const KGTHTTPTranslationProviderErrorDomain;
 
 @interface KGTHTTPTranslationProvider : NSObject <KGTTranslationProviding>
 
+@property (nonatomic, copy, readonly) NSString *engineIdentifier;
+
 - (instancetype)initWithAccount:(KGTProviderAccount *)account
                  credentialVault:(KGTCredentialVault *)credentialVault;
 
