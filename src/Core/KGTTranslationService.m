@@ -83,9 +83,18 @@ static NSString * const KGTOfflineModelIdentifier = @"apple-translation-local";
 }
 
 - (NSError *)serviceError:(NSInteger)code message:(NSString *)message {
-    return [NSError errorWithDomain:KGTTranslationServiceErrorDomain
-                               code:code
-                           userInfo:@{NSLocalizedDescriptionKey: message}];
+    return [self serviceError:code category:nil engine:nil message:message];
+}
+
+- (NSError *)serviceError:(NSInteger)code
+                 category:(NSString *)category
+                   engine:(NSString *)engine
+                  message:(NSString *)message {
+    NSMutableDictionary *info = [NSMutableDictionary dictionary];
+    info[NSLocalizedDescriptionKey] = message ?: @"Translation service configuration error.";
+    if (category.length > 0) info[@"KGTErrorCategory"] = category;
+    if (engine.length > 0) info[@"KGTTranslationEngine"] = engine;
+    return [NSError errorWithDomain:KGTTranslationServiceErrorDomain code:code userInfo:info];
 }
 
 - (NSError *)annotatedTranslationError:(NSError *)error engine:(NSString *)engine {
@@ -256,7 +265,9 @@ static NSString * const KGTOfflineModelIdentifier = @"apple-translation-local";
         if (!profile) {
             if (error) {
                 *error = [self serviceError:10
-                    message:@"Chưa có cấu hình AI Context hợp lệ. Hãy chọn OpenAI, Gemini hoặc API tùy chỉnh trong Quản lý API; Apple Translation không thể thay thế chế độ AI."];
+                    category:@"configuration_missing"
+                    engine:@"ai_context_configuration"
+                    message:@"Chưa có cấu hình AI ngữ cảnh hợp lệ. Cần một kết nối OpenAI, Gemini hoặc API tuỳ chỉnh đã bật và có API key. Apple Translation ngoại tuyến và DeepL không thể thay thế engine AI."];
             }
             return nil;
         }
