@@ -201,9 +201,16 @@ public func KGTOfflineTranslate(
             let requestedTarget = Locale.Language(identifier: targetCode)
             let availability = LanguageAvailability()
             let supportedLanguages = await availability.supportedLanguages
-            // Apple recommends using language values returned by this API.
+            // Prefer an exact script/region match, then fall back to the same
+            // base language when the system lists a more general variant.
+            let requestedIdentifier = requestedTarget.minimalIdentifier
+            let requestedLanguageCode = requestedTarget.languageCode?.identifier
             let target = supportedLanguages.first(where: {
-                $0.identifier.caseInsensitiveCompare(requestedTarget.identifier) == .orderedSame
+                $0.minimalIdentifier.caseInsensitiveCompare(requestedIdentifier) == .orderedSame
+            }) ?? supportedLanguages.first(where: {
+                guard let candidateCode = $0.languageCode?.identifier,
+                      let requestedLanguageCode else { return false }
+                return candidateCode.caseInsensitiveCompare(requestedLanguageCode) == .orderedSame
             }) ?? requestedTarget
 
             // status(for:to:) detects the source language from a sample of text
@@ -211,7 +218,7 @@ public func KGTOfflineTranslate(
             // genuinely unsupported language pair.
             let status = try await availability.status(for: text, to: target)
             let sourceHint = kgtDetectedSourceLanguage(text)
-            let targetHint = target.identifier
+            let targetHint = target.minimalIdentifier
 
             switch status {
             case .installed, .supported:
