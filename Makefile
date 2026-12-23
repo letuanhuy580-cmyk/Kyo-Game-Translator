@@ -36,7 +36,7 @@ KyoGameTranslator_FILES = \
 
 KyoGameTranslator_CFLAGS = -fobjc-arc -Wall -Wextra
 KyoGameTranslator_SWIFT_FILES = src/Providers/KGTOfflineTranslationBridge.swift
-KyoGameTranslator_FRAMEWORKS = Foundation UIKit Security Vision PhotosUI SafariServices AVFoundation NaturalLanguage SwiftUI
+KyoGameTranslator_FRAMEWORKS = Foundation UIKit QuartzCore Security Vision PhotosUI SafariServices AVFoundation NaturalLanguage SwiftUI
 KyoGameTranslator_WEAK_FRAMEWORKS = Translation
 KyoGameTranslator_PRIVATE_FRAMEWORKS =
 KyoGameTranslator_LIBRARIES =
