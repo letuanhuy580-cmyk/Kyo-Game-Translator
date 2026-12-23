@@ -13,6 +13,8 @@ typedef void (^KGTTranslationUpdateHandler)(NSString * _Nullable translatedText,
 
 - (instancetype)init;
 
+- (NSUInteger)cancelPendingTranslations;
+
 - (void)translateText:(NSString *)text
       sourceLanguage:(nullable NSString *)sourceLanguage
       targetLanguage:(NSString *)targetLanguage
