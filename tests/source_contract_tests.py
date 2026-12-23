@@ -390,23 +390,21 @@ class LiveGameRuntimeTests(unittest.TestCase):
         self.assertIn("KGTStartLiveGameTranslator()", self.tweak)
         self.assertIn("void KGTStartLiveGameTranslator(void)", self.runtime)
 
-    def test_scan_and_translation_regions_share_geometry_but_do_not_overlap(self):
+    def test_scan_and_translation_regions_are_independent_and_four_way_resizable(self):
         self.assertIn("KGTLiveRegionFrameView", self.runtime)
         self.assertIn("KGTLiveTranslationFrameView", self.runtime)
-        self.assertIn("scanNormalizedRect", self.runtime)
-        self.assertIn("- (CGFloat)linkedFrameGap", self.runtime)
-        self.assertIn("scanFrame.origin.y - scanFrame.size.height - gap", self.runtime)
-        self.assertIn("CGRectMake(0.08, 0.70, 0.84, 0.29)", self.runtime)
-        self.assertIn("frame.geometry", self.runtime)
-        self.assertIn("rootHost", self.runtime)
-        self.assertIn("self.scanNormalizedRect = [self normalizedRectForFrame:scanFrame]", self.runtime)
-        self.assertIn("self.translationNormalizedRect = [self normalizedRectForFrame:translationRect]", self.runtime)
-        self.assertIn("[self applyLinkedScanFrame:scanRect]", self.runtime)
-        self.assertIn("scan.userInteractionEnabled = NO", self.runtime)
-        self.assertIn("scan.showsHandles = NO", self.runtime)
-        self.assertIn("frameView != self.translationFrame", self.runtime)
+        self.assertIn("self.scanFrame.frame = [self clampedFrame:scanRect]", self.runtime)
+        self.assertIn("self.translationFrame.frame = [self clampedFrame:translationRect]", self.runtime)
+        self.assertIn("scan.userInteractionEnabled = YES", self.runtime)
+        self.assertIn("scan.showsHandles = YES", self.runtime)
+        self.assertIn("frameView != self.scanFrame && frameView != self.translationFrame", self.runtime)
+        self.assertIn("case 3:", self.runtime)
+        self.assertIn("bottom = MAX(top + minHeight, MIN(bounds.size.height, bottom + delta.y));", self.runtime)
+        self.assertIn('"bottomLeft"', self.runtime)
+        self.assertIn('@"frame.move region=%@', self.runtime)
+        self.assertIn('@"frame.resize region=%@', self.runtime)
         self.assertIn("CGRectMake(1, 1, 30, 30)", self.runtime)
-        self.assertIn("bottomRightHandle.frame = CGRectMake(MAX(0, self.bounds.size.width - 31)", self.runtime)
+        self.assertIn("bottomLeftHandle.frame = CGRectMake(1, MAX(0, self.bounds.size.height - 31)", self.runtime)
 
     def test_snapshot_does_not_toggle_overlay_visibility(self):
         capture = self.runtime[self.runtime.index("- (UIImage *)snapshotOfHostWindow"):]
@@ -414,14 +412,15 @@ class LiveGameRuntimeTests(unittest.TestCase):
         self.assertIn("[host drawViewHierarchyInRect:host.bounds afterScreenUpdates:YES]", capture)
         self.assertNotIn("rootView.hidden", capture)
         self.assertNotIn("CATransaction", capture)
-        self.assertIn("translation frame is deliberately placed above the scan frame", capture)
+        self.assertIn("No overlay visibility changes are needed", capture)
 
     def test_capture_uses_original_host_window_and_crops_scan_region(self):
         self.assertIn("[host drawViewHierarchyInRect:host.bounds afterScreenUpdates:YES]", self.runtime)
         self.assertIn("cropImage:snapshot toHostRect:sourceRect", self.runtime)
         self.assertIn("[self.scanFrame convertRect:self.scanFrame.bounds toView:self.hostWindow]", self.runtime)
         self.assertIn("recognizeTextInImage:crop", self.runtime)
-        self.assertIn("scanFrame.origin.y - scanFrame.size.height - gap", self.runtime)
+        self.assertIn("[self.scanFrame convertRect:self.scanFrame.bounds toView:self.hostWindow]", self.runtime)
+        self.assertIn("frame.geometry", self.runtime)
         self.assertNotIn("self.rootView.hidden = YES", self.runtime)
         self.assertIn("#import <QuartzCore/QuartzCore.h>", self.runtime)
         self.assertIn("SafariServices QuartzCore", self.makefile)
