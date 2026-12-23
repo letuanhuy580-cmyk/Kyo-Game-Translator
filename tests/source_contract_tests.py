@@ -430,11 +430,13 @@ class LiveGameRuntimeTests(unittest.TestCase):
         self.assertIn("translateChangedText:text", self.runtime)
         self.assertIn('targetLanguage:@"vi"', self.runtime)
         self.assertIn("KGTTranslationModeQuick", self.runtime)
-        self.assertIn("policy=latest_wins", self.runtime)
+        self.assertIn("policy=latest_after_current", self.runtime)
+        self.assertIn("translation.queued", self.runtime)
+        self.assertIn("translation.dequeued", self.runtime)
         self.assertIn("activeTranslationRequestSequence", self.runtime)
-        self.assertIn("[self.translationService cancelPendingTranslations]", self.runtime)
+        self.assertNotIn("[self.translationService cancelPendingTranslations]", self.runtime)
 
-    def test_newest_translation_supersedes_slow_previous_request(self):
+    def test_slow_translation_is_kept_alive_and_latest_stable_text_is_queued(self):
         service = source("src/Core/KGTTranslationService.m")
         provider = source("src/Providers/KGTHTTPTranslationProvider.m")
         self.assertIn("- (NSUInteger)cancelPendingTranslations", service)
@@ -444,6 +446,7 @@ class LiveGameRuntimeTests(unittest.TestCase):
         self.assertIn("self.activeTask = task", provider)
         self.assertIn("[task cancel]", provider)
         self.assertIn("if (isFinal && ownsActiveSlot)", self.runtime)
+        self.assertIn("NSString *queuedText = [strongSelf.pendingText copy]", self.runtime)
 
     def test_lock_only_hides_editing_handles_and_toolbar(self):
         self.assertIn("unlockFromBubble", self.runtime)
@@ -706,11 +709,16 @@ class OfflineTranslationContractTests(unittest.TestCase):
         self.assertIn("weak_import", self.bridge_header)
         self.assertIn("KGTOfflineTranslate", self.provider)
         self.assertIn("LanguageAvailability()", self.bridge)
+        self.assertIn("supportedLanguages", self.bridge)
         self.assertIn("status(for: text, to: target)", self.bridge)
         self.assertIn("translationTask(source: nil, target: target)", self.bridge)
+        self.assertIn("prepareTranslation()", self.bridge)
         self.assertIn("UIHostingController", self.bridge)
-        self.assertIn("30_000_000_000", self.bridge)
-        self.assertNotIn("NLLanguageRecognizer", self.bridge)
+        self.assertIn("180_000_000_000", self.bridge)
+        self.assertIn("NLLanguageRecognizer", self.bridge)
+        self.assertIn("parentController.view.bounds", self.bridge)
+        self.assertIn("controller.view.alpha = 1.0", self.bridge)
+        self.assertIn("sourceHint", self.bridge)
         self.assertIn('@_cdecl("KGTOfflineTranslate")', self.bridge)
 
     def test_offline_translation_never_falls_through_to_api_key_or_http(self):
@@ -725,9 +733,16 @@ class OfflineTranslationContractTests(unittest.TestCase):
         self.assertIn("case .installed, .supported", self.bridge)
         self.assertIn("status(for: text, to: target)", self.bridge)
         self.assertIn("translationTask(source: nil, target: target)", self.bridge)
-        self.assertIn("unsupportedLanguagePair", self.bridge)
+        self.assertIn("prepareTranslation()", self.bridge)
+        self.assertIn("unsupported_pair", self.bridge)
         self.assertIn("không tự chuyển sang API", self.manager)
         self.assertIn("activateOfflineTranslation", self.manager)
+
+    def test_gemini_503_is_retried_and_classified_as_transient_service_unavailable(self):
+        self.assertIn("http.statusCode == 503 && retryCount < 2", self.provider)
+        self.assertIn("retryCount + 1", self.provider)
+        self.assertIn('errorInfo[@"KGTErrorCategory"] = @"service_unavailable"', self.provider)
+        self.assertIn('@"service_unavailable": @"Gemini đang quá tải tạm thời"', self.runtime)
 
 class TranslationReliabilityTests(unittest.TestCase):
     @classmethod
