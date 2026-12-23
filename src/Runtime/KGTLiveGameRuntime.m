@@ -1,4 +1,5 @@
 #import <UIKit/UIKit.h>
+#import <QuartzCore/QuartzCore.h>
 #import <UIKit/UIGestureRecognizerSubclass.h>
 #import <math.h>
 #import "../Capture/KGTVisionOCRAdapter.h"
@@ -611,6 +612,8 @@ static KGTMoveHandleView *KGTCreateMoveHandleView(void) {
 @property (nonatomic) BOOL scanning;
 @property (nonatomic) BOOL ocrInFlight;
 @property (nonatomic) BOOL translationInFlight;
+@property (nonatomic) NSUInteger translationRequestSequence;
+@property (nonatomic) NSUInteger activeTranslationRequestSequence;
 @property (nonatomic) NSUInteger glassLevel;
 @property (nonatomic, copy) NSString *lastRecognizedText;
 @property (nonatomic, copy) NSString *pendingText;
@@ -1170,13 +1173,16 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
 
     CGFloat scale = host.screen.scale > 0 ? host.screen.scale : UIScreen.mainScreen.scale;
     UIGraphicsBeginImageContextWithOptions(host.bounds.size, NO, scale);
-    // The overlay now lives in the game hierarchy, so hide it briefly during
-    // capture to prevent OCR from reading its own panel and toolbar text.
+    // Exclude Kyo from the OCR image. Keep this visibility toggle inside one
+    // disabled-actions transaction so no intermediate hidden frame is presented.
     BOOL wasOverlayHidden = self.rootView.hidden;
+    [CATransaction begin];
+    [CATransaction setDisableActions:YES];
     self.rootView.hidden = YES;
     BOOL rendered = [host drawViewHierarchyInRect:host.bounds afterScreenUpdates:YES];
     UIImage *image = rendered ? UIGraphicsGetImageFromCurrentImageContext() : nil;
     self.rootView.hidden = wasOverlayHidden;
+    [CATransaction commit];
     UIGraphicsEndImageContext();
     return image;
 }
@@ -1316,52 +1322,80 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
 
 - (void)translateChangedText:(NSString *)text {
     if (text.length == 0) return;
+
     if (self.translationInFlight) {
-        if (![text isEqualToString:self.pendingText]) {
-            self.pendingText = text;
-            [self recordDiagnostic:@"translation.queued reason=in_flight_latest_only"];
-        }
-        return;
+        NSUInteger previousRequest = self.activeTranslationRequestSequence;
+        [self recordDiagnostic:[NSString stringWithFormat:
+            @"translation.superseded previous=T%04lu policy=latest_wins",
+            (unsigned long)previousRequest]];
+
+        // The latest stable OCR text must not wait behind a slow provider call.
+        // Cancel the active network task; any late callback is rejected by ID.
+        NSUInteger cancelled = [self.translationService cancelPendingTranslations];
+        [self recordDiagnostic:[NSString stringWithFormat:
+            @"translation.cancelled_stale providers=%lu",
+            (unsigned long)cancelled]];
+        self.translationInFlight = NO;
+        self.activeTranslationRequestSequence = 0;
     }
 
+    self.pendingText = @"";
     self.translationInFlight = YES;
+    NSUInteger requestSequence = ++self.translationRequestSequence;
+    self.activeTranslationRequestSequence = requestSequence;
+    NSTimeInterval requestStartedAt = NSProcessInfo.processInfo.systemUptime;
+    NSString *requestID = [NSString stringWithFormat:@"T%04lu", (unsigned long)requestSequence];
     NSString *modeKey = self.translationMode == KGTTranslationModeAIContext
         ? @"ai_context" : (self.translationMode == KGTTranslationModeHybrid ? @"hybrid" : @"quick");
-    [self recordDiagnostic:[NSString stringWithFormat:@"translation.started mode=%@ chars=%lu",
-        modeKey, (unsigned long)text.length]];
+    [self recordDiagnostic:[NSString stringWithFormat:
+        @"translation.started request=%@ mode=%@ chars=%lu",
+        requestID, modeKey, (unsigned long)text.length]];
+
     __weak typeof(self) weakSelf = self;
     [self.translationService translateText:text
                              sourceLanguage:nil
                              targetLanguage:@"vi"
                                        mode:self.translationMode
-                                 completion:^(NSString * _Nullable translatedText, __unused BOOL isFinal, NSError * _Nullable error) {
+                                 completion:^(NSString * _Nullable translatedText, BOOL isFinal, NSError * _Nullable error) {
         typeof(self) strongSelf = weakSelf;
         if (!strongSelf) return;
-        strongSelf.translationInFlight = NO;
 
-        if ([text isEqualToString:strongSelf.lastRecognizedText]) {
+        BOOL ownsActiveSlot = strongSelf.activeTranslationRequestSequence == requestSequence;
+        BOOL isCurrentText = [text isEqualToString:strongSelf.lastRecognizedText];
+        NSTimeInterval elapsedMs = MAX(0.0,
+            (NSProcessInfo.processInfo.systemUptime - requestStartedAt) * 1000.0);
+
+        if (ownsActiveSlot && isCurrentText) {
             if (translatedText.length > 0) {
-                [strongSelf recordDiagnostic:[NSString stringWithFormat:@"translation.succeeded mode=%@ chars=%lu",
-                    modeKey, (unsigned long)translatedText.length]];
+                [strongSelf recordDiagnostic:[NSString stringWithFormat:
+                    @"translation.%@ request=%@ mode=%@ chars=%lu elapsed_ms=%.0f",
+                    isFinal ? @"succeeded" : @"partial", requestID, modeKey,
+                    (unsigned long)translatedText.length, elapsedMs]];
                 [strongSelf.translationFrame setTranslation:translatedText];
                 strongSelf.lastTranslationText = [translatedText copy];
                 strongSelf.lastTranslationError = @"";
                 [strongSelf refreshMenuDiagnostics];
-            } else {
-                [strongSelf recordDiagnostic:[NSString stringWithFormat:@"translation.failed mode=%@ domain=%@ code=%ld",
-                    modeKey, error.domain ?: @"unknown", (long)error.code]];
+            } else if (isFinal) {
+                [strongSelf recordDiagnostic:[NSString stringWithFormat:
+                    @"translation.failed request=%@ mode=%@ domain=%@ code=%ld elapsed_ms=%.0f",
+                    requestID, modeKey, error.domain ?: @"unknown", (long)error.code, elapsedMs]];
                 strongSelf.lastTranslationError = error.localizedDescription ?: @"Kiểm tra cấu hình dịch vụ";
                 [strongSelf refreshMenuDiagnostics];
                 [strongSelf updateOCRStatus:@"OCR đã chạy · Dịch chưa thành công; mở Menu để xem lỗi"];
             }
+        } else {
+            [strongSelf recordDiagnostic:[NSString stringWithFormat:
+                @"translation.stale request=%@ dropped=1 owns=%d current_text=%d final=%d elapsed_ms=%.0f",
+                requestID, ownsActiveSlot ? 1 : 0, isCurrentText ? 1 : 0,
+                isFinal ? 1 : 0, elapsedMs]];
         }
 
-        NSString *pending = strongSelf.pendingText;
-        strongSelf.pendingText = @"";
-        if (pending.length > 0 &&
-            ![pending isEqualToString:text] &&
-            [pending isEqualToString:strongSelf.lastRecognizedText]) {
-            [strongSelf translateChangedText:pending];
+        // Hybrid mode first emits a useful Quick draft (final=NO), then may
+        // emit a refined final result. Keep the slot until final so a newer
+        // OCR result can supersede and cancel either outstanding request.
+        if (isFinal && ownsActiveSlot) {
+            strongSelf.translationInFlight = NO;
+            strongSelf.activeTranslationRequestSequence = 0;
         }
     }];
 }
