@@ -180,6 +180,21 @@ static void KGTOfflineTranslationDidComplete(
                  targetLanguage:(NSString *)targetLanguage mode:(KGTTranslationMode)mode
                  promptOverride:(NSString *)promptOverride quickTranslation:(NSString *)quickTranslation
                      completion:(void (^)(NSString * _Nullable, NSError * _Nullable))completion {
+    [self performTranslationOfText:text
+                     sourceLanguage:sourceLanguage
+                     targetLanguage:targetLanguage
+                               mode:mode
+                     promptOverride:promptOverride
+                    quickTranslation:quickTranslation
+                        retryCount:0
+                         completion:completion];
+}
+
+- (void)performTranslationOfText:(NSString *)text sourceLanguage:(NSString *)sourceLanguage
+                 targetLanguage:(NSString *)targetLanguage mode:(KGTTranslationMode)mode
+                 promptOverride:(NSString *)promptOverride quickTranslation:(NSString *)quickTranslation
+                     retryCount:(NSUInteger)retryCount
+                     completion:(void (^)(NSString * _Nullable, NSError * _Nullable))completion {
     NSString *provider = self.account.providerIdentifier.lowercaseString;
     if (text.length == 0 || text.length > 20000 || targetLanguage.length == 0) {
         completion(nil,[self errorWithCode:18 description:@"Text must be non-empty and no longer than 20,000 characters, with a target language selected."]);
@@ -259,6 +274,40 @@ static void KGTOfflineTranslationDidComplete(
         if(networkError){completion(nil,networkError);return;}
         NSHTTPURLResponse *http=(NSHTTPURLResponse *)response;
         if(![http isKindOfClass:NSHTTPURLResponse.class]){completion(nil,[strongSelf errorWithCode:15 description:@"Provider returned an invalid HTTP response."]);return;}
+
+        // Gemini may temporarily return HTTP 503 when model capacity is busy.
+        // Retry only this transient server condition with bounded exponential
+        // backoff; do not retry 429 quota/rate-limit responses or other errors.
+        if (http.statusCode == 503 && retryCount < 2) {
+            NSTimeInterval retryDelay = retryCount == 0 ? 1.5 : 3.0;
+            NSString *retryAfter = [http valueForHTTPHeaderField:@"Retry-After"];
+            NSTimeInterval serverDelay = retryAfter.doubleValue;
+            if (serverDelay > 0.0 && serverDelay < 10.0) {
+                retryDelay = MAX(retryDelay, serverDelay);
+            }
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(retryDelay * NSEC_PER_SEC)),
+                           dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+                BOOL cancelled = NO;
+                @synchronized (strongSelf) {
+                    cancelled = strongSelf.cancellationRequested;
+                }
+                if (cancelled) {
+                    completion(nil, [strongSelf errorWithCode:NSURLErrorCancelled
+                                                    description:@"Translation retry was cancelled because a newer request replaced it."]);
+                    return;
+                }
+                [strongSelf performTranslationOfText:text
+                                      sourceLanguage:sourceLanguage
+                                      targetLanguage:targetLanguage
+                                                mode:mode
+                                      promptOverride:promptOverride
+                                     quickTranslation:quickTranslation
+                                         retryCount:retryCount + 1
+                                          completion:completion];
+            });
+            return;
+        }
+
         id payload=nil; NSError *parseError=nil;
         if(data.length>0) payload=[NSJSONSerialization JSONObjectWithData:data options:NSJSONReadingFragmentsAllowed error:&parseError];
         if(http.statusCode<200 || http.statusCode>=300){
@@ -272,7 +321,17 @@ static void KGTOfflineTranslationDidComplete(
             }
             NSString *safe=message.length>0?message:[NSString stringWithFormat:@"Provider request failed with HTTP %ld.",(long)http.statusCode];
             if(apiKey.length>0 && [safe containsString:apiKey]) safe=[safe stringByReplacingOccurrencesOfString:apiKey withString:@"[redacted]"];
-            completion(nil,[strongSelf errorWithCode:http.statusCode description:safe]);return;
+
+            NSMutableDictionary *errorInfo = [@{NSLocalizedDescriptionKey:safe} mutableCopy];
+            if (http.statusCode == 503) {
+                errorInfo[@"KGTErrorCategory"] = @"service_unavailable";
+            } else if (http.statusCode == 429) {
+                errorInfo[@"KGTErrorCategory"] = @"rate_limited";
+            }
+            NSError *providerError = [NSError errorWithDomain:KGTHTTPTranslationProviderErrorDomain
+                                                         code:http.statusCode
+                                                     userInfo:errorInfo];
+            completion(nil,providerError);return;
         }
         if(![payload isKindOfClass:NSDictionary.class]){completion(nil,parseError ?: [strongSelf errorWithCode:16 description:@"Provider response was not valid JSON."]);return;}
         NSString *translated=[strongSelf extractTranslationFromPayload:payload provider:provider];
