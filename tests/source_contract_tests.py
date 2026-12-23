@@ -687,5 +687,39 @@ class OfflineTranslationContractTests(unittest.TestCase):
         self.assertIn("không tự chuyển sang API", self.manager)
         self.assertIn("activateOfflineTranslation", self.manager)
 
+class TranslationReliabilityTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.runtime = source("src/Runtime/KGTLiveGameRuntime.m")
+        cls.bridge = source("src/Providers/KGTOfflineTranslationBridge.swift")
+        cls.provider = source("src/Providers/KGTHTTPTranslationProvider.m")
+        cls.service = source("src/Core/KGTTranslationService.m")
+
+    def test_high_confidence_ocr_can_dispatch_one_early_draft_per_stability_window(self):
+        self.assertIn("ocr.draft.accepted", self.runtime)
+        self.assertIn("averageConfidence >= 0.90", self.runtime)
+        self.assertIn("hasDispatchedEarlyDraftForCurrentStabilityWindow", self.runtime)
+        self.assertIn("translationMode != KGTTranslationModeAIContext", self.runtime)
+
+    def test_overlay_marks_old_translation_while_new_text_is_pending(self):
+        self.assertIn("statusLabel", self.runtime)
+        self.assertIn("setTranslationStatus:", self.runtime)
+        self.assertIn("Bản dịch cũ · đang cập nhật nội dung mới", self.runtime)
+        self.assertIn("Dịch thất bại", self.runtime)
+
+    def test_apple_offline_errors_have_safe_stable_categories(self):
+        for category in ("unsupported_pair", "model_not_ready", "session_failed", "timeout"):
+            with self.subTest(category=category):
+                self.assertIn(category, self.bridge)
+        self.assertIn('@"KGTErrorCategory"', self.provider)
+        self.assertIn('@"KGTTranslationEngine"', self.provider)
+
+    def test_translation_service_attaches_engine_metadata_without_request_content(self):
+        self.assertIn("annotatedTranslationError", self.service)
+        self.assertIn("provider.engineIdentifier", self.service)
+        self.assertIn("KGTTranslationEngine", self.runtime)
+        self.assertIn("KGTErrorCategory", self.runtime)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
