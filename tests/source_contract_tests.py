@@ -588,7 +588,9 @@ class ContextAndModelSelectionTests(unittest.TestCase):
         self.assertIn('[activeAIProvider isEqualToString:@"openai"]', service)
         self.assertIn('[activeAIProvider isEqualToString:@"gemini"]', service)
         self.assertIn('[activeAIProvider isEqualToString:@"custom"]', service)
-        self.assertIn("Apple Translation không thể thay thế chế độ AI", service)
+        self.assertIn("Apple Translation ngoại tuyến và DeepL không thể thay thế engine AI", service)
+        self.assertIn('category:@"configuration_missing"', service)
+        self.assertIn('engine:@"ai_context_configuration"', service)
         self.assertNotIn("AI Context is an enhancement", service)
         self.assertNotIn("ensureActiveQuickProfileWithOfflineFallback:error];\n        }", service)
 
@@ -615,6 +617,16 @@ class ContextAndModelSelectionTests(unittest.TestCase):
     def test_custom_provider_keeps_manual_model_id_fallback(self):
         self.assertIn("Model ID của API tuỳ chỉnh", self.manager)
         self.assertIn("isCustom && model.length == 0", self.manager)
+
+    def test_ai_context_profile_is_created_only_for_supported_online_providers(self):
+        self.assertIn("KGTProviderSupportsAIContext", self.manager)
+        self.assertIn("ensureAIContextProfileForAccount", self.manager)
+        self.assertIn("activeProfileIsUsable", self.manager)
+        self.assertIn("Không hỗ trợ AI ngữ cảnh (cần OpenAI/Gemini/API tuỳ chỉnh)", self.manager)
+        self.assertIn("Apple Translation ngoại tuyến và DeepL không phải engine AI", self.manager)
+
+    def test_missing_ai_profile_has_a_distinct_runtime_status(self):
+        self.assertIn('@"configuration_missing": @"chưa cấu hình AI ngữ cảnh"', self.runtime)
 
 
 class DedicatedGameMenuTests(unittest.TestCase):
