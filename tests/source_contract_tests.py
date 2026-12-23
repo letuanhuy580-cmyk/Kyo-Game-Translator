@@ -588,11 +588,11 @@ class ContextAndModelSelectionTests(unittest.TestCase):
         self.assertIn('[provider isEqualToString:@"openai"]', service)
         self.assertIn('[provider isEqualToString:@"gemini"]', service)
         self.assertIn('[provider isEqualToString:@"custom"]', service)
-        self.assertIn("Apple Translation ngoại tuyến và DeepL không thể thay thế engine AI", service)
+        self.assertIn("Apple Translation và DeepL không thay thế được engine AI", service)
         self.assertIn('category:@"configuration_missing"', service)
         self.assertIn('engine:@"ai_context_configuration"', service)
         self.assertNotIn("AI Context is an enhancement", service)
-        self.assertNotIn("ensureActiveQuickProfileWithOfflineFallback:error];\n        }", service)
+        self.assertNotIn("ensureActiveQuickProfileWithOfflineFallback:error];\\n        }", service)
 
     def test_missing_quick_profile_bootstraps_local_offline_profile(self):
         service = source("src/Core/KGTTranslationService.m")
