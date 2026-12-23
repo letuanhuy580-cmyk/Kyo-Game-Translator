@@ -1480,19 +1480,22 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
     if (text.length == 0) return;
 
     if (self.translationInFlight) {
-        NSUInteger previousRequest = self.activeTranslationRequestSequence;
+        // Keep one request alive while an AI refinement or Apple language
+        // preparation is running. OCR can fluctuate briefly between frames;
+        // cancelling every in-flight request starves slower providers and can
+        // repeatedly tear down Apple's language-download UI. Retain only the
+        // newest stable OCR text and start it after the active request finishes.
+        self.pendingText = [text copy];
+        NSString *modeKey = self.translationMode == KGTTranslationModeAIContext
+            ? @"ai_context" : (self.translationMode == KGTTranslationModeHybrid ? @"hybrid" : @"quick");
         [self recordDiagnostic:[NSString stringWithFormat:
-            @"translation.superseded previous=T%04lu policy=latest_wins",
-            (unsigned long)previousRequest]];
-
-        // The latest stable OCR text must not wait behind a slow provider call.
-        // Cancel the active network task; any late callback is rejected by ID.
-        NSUInteger cancelled = [self.translationService cancelPendingTranslations];
-        [self recordDiagnostic:[NSString stringWithFormat:
-            @"translation.cancelled_stale providers=%lu",
-            (unsigned long)cancelled]];
-        self.translationInFlight = NO;
-        self.activeTranslationRequestSequence = 0;
+            @"translation.queued after=T%04lu mode=%@ chars=%lu policy=latest_after_current",
+            (unsigned long)self.activeTranslationRequestSequence,
+            modeKey, (unsigned long)text.length]];
+        [self.translationFrame setTranslationStatus:self.lastTranslationText.length > 0
+            ? @"Bản dịch cũ · đang chờ xử lý đoạn mới…"
+            : @"Đang hoàn tất lượt dịch trước…"];
+        return;
     }
 
     self.pendingText = @"";
@@ -1504,8 +1507,9 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
     self.activeTranslationRequestSequence = requestSequence;
     NSTimeInterval requestStartedAt = NSProcessInfo.processInfo.systemUptime;
     NSString *requestID = [NSString stringWithFormat:@"T%04lu", (unsigned long)requestSequence];
-    NSString *modeKey = self.translationMode == KGTTranslationModeAIContext
-        ? @"ai_context" : (self.translationMode == KGTTranslationModeHybrid ? @"hybrid" : @"quick");
+    KGTTranslationMode requestedMode = self.translationMode;
+    NSString *modeKey = requestedMode == KGTTranslationModeAIContext
+        ? @"ai_context" : (requestedMode == KGTTranslationModeHybrid ? @"hybrid" : @"quick");
     [self recordDiagnostic:[NSString stringWithFormat:
         @"translation.started request=%@ mode=%@ chars=%lu",
         requestID, modeKey, (unsigned long)text.length]];
@@ -1514,7 +1518,7 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
     [self.translationService translateText:text
                              sourceLanguage:nil
                              targetLanguage:@"vi"
-                                       mode:self.translationMode
+                                       mode:requestedMode
                                  completion:^(NSString * _Nullable translatedText, BOOL isFinal, NSError * _Nullable error) {
         typeof(self) strongSelf = weakSelf;
         if (!strongSelf) return;
@@ -1555,6 +1559,8 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
                     @"host_unavailable": @"không thể khởi tạo bộ dịch",
                     @"network_error": @"lỗi mạng",
                     @"provider_error": @"lỗi nhà cung cấp",
+                    @"service_unavailable": @"Gemini đang quá tải tạm thời",
+                    @"rate_limited": @"nhà cung cấp giới hạn tần suất",
                     @"configuration_missing": @"chưa cấu hình AI ngữ cảnh",
                     @"invalid_request": @"yêu cầu dịch không hợp lệ"
                 };
@@ -1577,12 +1583,23 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
                 isFinal ? 1 : 0, elapsedMs]];
         }
 
-        // Hybrid mode first emits a useful Quick draft (final=NO), then may
-        // emit a refined final result. Keep the slot until final so a newer
-        // OCR result can supersede and cancel either outstanding request.
+        // Hybrid mode can emit a Quick draft (final=NO), then a refined result.
+        // Only release the slot after the final callback, then launch the
+        // newest stable OCR text that arrived while this request was running.
         if (isFinal && ownsActiveSlot) {
             strongSelf.translationInFlight = NO;
             strongSelf.activeTranslationRequestSequence = 0;
+            NSString *queuedText = [strongSelf.pendingText copy];
+            strongSelf.pendingText = @"";
+            if (queuedText.length > 0 && ![queuedText isEqualToString:text] &&
+                [queuedText isEqualToString:strongSelf.lastRecognizedText]) {
+                [strongSelf recordDiagnostic:[NSString stringWithFormat:
+                    @"translation.dequeued after=T%04lu chars=%lu policy=latest_after_current",
+                    (unsigned long)requestSequence, (unsigned long)queuedText.length]];
+                dispatch_async(dispatch_get_main_queue(), ^{
+                    [strongSelf translateChangedText:queuedText];
+                });
+            }
         }
     }];
 }
