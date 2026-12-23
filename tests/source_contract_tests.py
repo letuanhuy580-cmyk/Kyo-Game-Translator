@@ -584,7 +584,7 @@ class ContextAndModelSelectionTests(unittest.TestCase):
 
     def test_ai_context_never_falls_back_to_apple_translation(self):
         service = source("src/Core/KGTTranslationService.m")
-        self.assertIn("AI Context must never silently route to the offline Apple engine", service)
+        self.assertIn("never route AI Context through Apple Translation/DeepL", service)
         self.assertIn('[activeAIProvider isEqualToString:@"openai"]', service)
         self.assertIn('[activeAIProvider isEqualToString:@"gemini"]', service)
         self.assertIn('[activeAIProvider isEqualToString:@"custom"]', service)
