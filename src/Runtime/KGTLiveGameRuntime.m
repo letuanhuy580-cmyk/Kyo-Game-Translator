@@ -47,6 +47,8 @@ static KGTMoveHandleView *KGTCreateMoveHandleView(void) {
 @property (nonatomic) BOOL showsEditingChrome;
 @property (nonatomic) BOOL showsHandles;
 @property (nonatomic, strong) UIView *topLeftHandle;
+@property (nonatomic, strong) UIView *topRightHandle;
+@property (nonatomic, strong) UIView *bottomLeftHandle;
 @property (nonatomic, strong) UIView *bottomRightHandle;
 @property (nonatomic, strong) KGTMoveHandleView *moveHandle;
 @end
@@ -65,9 +67,16 @@ static KGTMoveHandleView *KGTCreateMoveHandleView(void) {
         self.clipsToBounds = NO;
         self.accessibilityLabel = @"Editable translation region";
         _topLeftHandle = [self newCornerHandle];
+        _topRightHandle = [self newCornerHandle];
+        _bottomLeftHandle = [self newCornerHandle];
         _bottomRightHandle = [self newCornerHandle];
-        [self addSubview:_topLeftHandle];
-        [self addSubview:_bottomRightHandle];
+        _topLeftHandle.tag = 1;
+        _topRightHandle.tag = 2;
+        _bottomLeftHandle.tag = 3;
+        _bottomRightHandle.tag = 4;
+        for (UIView *handle in @[_topLeftHandle, _topRightHandle, _bottomLeftHandle, _bottomRightHandle]) {
+            [self addSubview:handle];
+        }
         _moveHandle = KGTCreateMoveHandleView();
         [self addSubview:_moveHandle];
     }
@@ -88,9 +97,11 @@ static KGTMoveHandleView *KGTCreateMoveHandleView(void) {
 - (void)layoutSubviews {
     [super layoutSubviews];
     self.topLeftHandle.frame = CGRectMake(1, 1, 30, 30);
+    self.topRightHandle.frame = CGRectMake(MAX(0, self.bounds.size.width - 31), 1, 30, 30);
+    self.bottomLeftHandle.frame = CGRectMake(1, MAX(0, self.bounds.size.height - 31), 30, 30);
     self.bottomRightHandle.frame = CGRectMake(MAX(0, self.bounds.size.width - 31),
                                                MAX(0, self.bounds.size.height - 31), 30, 30);
-    self.moveHandle.frame = CGRectMake(MAX(38, self.bounds.size.width - 64), 5, 54, 18);
+    self.moveHandle.frame = CGRectMake(MAX(0, (self.bounds.size.width - 54) / 2.0), 5, 54, 18);
 }
 
 - (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event {
@@ -100,16 +111,18 @@ static KGTMoveHandleView *KGTCreateMoveHandleView(void) {
 
 - (void)setShowsEditingChrome:(BOOL)value {
     _showsEditingChrome = value;
-    self.topLeftHandle.hidden = !value || !self.showsHandles;
-    self.bottomRightHandle.hidden = !value || !self.showsHandles;
+    for (UIView *handle in @[self.topLeftHandle, self.topRightHandle, self.bottomLeftHandle, self.bottomRightHandle]) {
+        handle.hidden = !value || !self.showsHandles;
+    }
     self.moveHandle.hidden = !value || !self.showsHandles;
     [self setNeedsDisplay];
 }
 
 - (void)setShowsHandles:(BOOL)value {
     _showsHandles = value;
-    self.topLeftHandle.hidden = !self.showsEditingChrome || !value;
-    self.bottomRightHandle.hidden = !self.showsEditingChrome || !value;
+    for (UIView *handle in @[self.topLeftHandle, self.topRightHandle, self.bottomLeftHandle, self.bottomRightHandle]) {
+        handle.hidden = !self.showsEditingChrome || !value;
+    }
     self.moveHandle.hidden = !self.showsEditingChrome || !value;
 }
 
@@ -135,19 +148,19 @@ static KGTMoveHandleView *KGTCreateMoveHandleView(void) {
     CGFloat mark = 12.0;
     CGContextSetLineWidth(context, 3.0);
     CGContextSetLineCap(context, kCGLineCapRound);
-    CGPoint corners[8] = {
+    CGPoint corners[12] = {
         CGPointMake(2, mark), CGPointMake(2, 2), CGPointMake(mark, 2),
         CGPointMake(self.bounds.size.width - mark, 2), CGPointMake(self.bounds.size.width - 2, 2), CGPointMake(self.bounds.size.width - 2, mark),
-        CGPointMake(2, self.bounds.size.height - mark), CGPointMake(2, self.bounds.size.height - 2), 
+        CGPointMake(2, self.bounds.size.height - mark), CGPointMake(2, self.bounds.size.height - 2), CGPointMake(mark, self.bounds.size.height - 2),
+        CGPointMake(self.bounds.size.width - mark, self.bounds.size.height - 2),
+        CGPointMake(self.bounds.size.width - 2, self.bounds.size.height - 2),
+        CGPointMake(self.bounds.size.width - 2, self.bounds.size.height - mark)
     };
-    CGContextMoveToPoint(context, corners[0].x, corners[0].y);
-    CGContextAddLineToPoint(context, corners[1].x, corners[1].y);
-    CGContextAddLineToPoint(context, corners[2].x, corners[2].y);
-    CGContextMoveToPoint(context, corners[3].x, corners[3].y);
-    CGContextAddLineToPoint(context, corners[4].x, corners[4].y);
-    CGContextAddLineToPoint(context, corners[5].x, corners[5].y);
-    CGContextMoveToPoint(context, corners[6].x, corners[6].y);
-    CGContextAddLineToPoint(context, corners[7].x, corners[7].y);
+    for (NSUInteger i = 0; i < 12; i += 3) {
+        CGContextMoveToPoint(context, corners[i].x, corners[i].y);
+        CGContextAddLineToPoint(context, corners[i + 1].x, corners[i + 1].y);
+        CGContextAddLineToPoint(context, corners[i + 2].x, corners[i + 2].y);
+    }
     CGContextStrokePath(context);
 
     if (self.caption.length > 0) {
@@ -174,6 +187,8 @@ static KGTMoveHandleView *KGTCreateMoveHandleView(void) {
 @property (nonatomic, strong) UILabel *sourceLabel;
 @property (nonatomic, strong) UILabel *translationLabel;
 @property (nonatomic, strong) UIView *topLeftHandle;
+@property (nonatomic, strong) UIView *topRightHandle;
+@property (nonatomic, strong) UIView *bottomLeftHandle;
 @property (nonatomic, strong) UIView *bottomRightHandle;
 @property (nonatomic, strong) KGTMoveHandleView *moveHandle;
 @property (nonatomic) BOOL showsEditingChrome;
@@ -238,8 +253,14 @@ static KGTMoveHandleView *KGTCreateMoveHandleView(void) {
         _glassView.userInteractionEnabled = NO;
 
         _topLeftHandle = [[KGTResizeHandleView alloc] initWithFrame:CGRectMake(0, 0, 30, 30)];
+        _topRightHandle = [[KGTResizeHandleView alloc] initWithFrame:CGRectMake(0, 0, 30, 30)];
+        _bottomLeftHandle = [[KGTResizeHandleView alloc] initWithFrame:CGRectMake(0, 0, 30, 30)];
         _bottomRightHandle = [[KGTResizeHandleView alloc] initWithFrame:CGRectMake(0, 0, 30, 30)];
-        for (UIView *handle in @[_topLeftHandle, _bottomRightHandle]) {
+        _topLeftHandle.tag = 1;
+        _topRightHandle.tag = 2;
+        _bottomLeftHandle.tag = 3;
+        _bottomRightHandle.tag = 4;
+        for (UIView *handle in @[_topLeftHandle, _topRightHandle, _bottomLeftHandle, _bottomRightHandle]) {
             handle.backgroundColor = [UIColor colorWithRed:0.10 green:0.48 blue:0.78 alpha:0.98];
             handle.layer.cornerRadius = 15.0;
             handle.layer.borderWidth = 2.0;
@@ -267,6 +288,8 @@ static KGTMoveHandleView *KGTCreateMoveHandleView(void) {
         self.layer.cornerRadius = 13;
         self.clipsToBounds = NO;
         [self addSubview:_topLeftHandle];
+        [self addSubview:_topRightHandle];
+        [self addSubview:_bottomLeftHandle];
         [self addSubview:_bottomRightHandle];
         _moveHandle = KGTCreateMoveHandleView();
         [self addSubview:_moveHandle];
@@ -277,9 +300,11 @@ static KGTMoveHandleView *KGTCreateMoveHandleView(void) {
 - (void)layoutSubviews {
     [super layoutSubviews];
     self.topLeftHandle.frame = CGRectMake(1, 1, 30, 30);
+    self.topRightHandle.frame = CGRectMake(MAX(0, self.bounds.size.width - 31), 1, 30, 30);
+    self.bottomLeftHandle.frame = CGRectMake(1, MAX(0, self.bounds.size.height - 31), 30, 30);
     self.bottomRightHandle.frame = CGRectMake(MAX(0, self.bounds.size.width - 31),
                                                MAX(0, self.bounds.size.height - 31), 30, 30);
-    self.moveHandle.frame = CGRectMake(MAX(38, self.bounds.size.width - 64), 5, 54, 18);
+    self.moveHandle.frame = CGRectMake(MAX(0, (self.bounds.size.width - 54) / 2.0), 5, 54, 18);
 }
 
 - (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event {
@@ -317,6 +342,8 @@ static KGTMoveHandleView *KGTCreateMoveHandleView(void) {
 - (void)setShowsEditingChrome:(BOOL)value {
     _showsEditingChrome = value;
     self.topLeftHandle.hidden = !value;
+    self.topRightHandle.hidden = !value;
+    self.bottomLeftHandle.hidden = !value;
     self.bottomRightHandle.hidden = !value;
     self.moveHandle.hidden = !value;
     [self setNeedsDisplay];
@@ -686,7 +713,7 @@ static KGTMoveHandleView *KGTCreateMoveHandleView(void) {
         _translationService = [[KGTTranslationService alloc] init];
         // Default scan box follows the bottom dialogue panel from the tested game layout.
         _scanNormalizedRect = CGRectMake(0.08, 0.70, 0.84, 0.29);
-        _translationNormalizedRect = CGRectMake(0.08, 0.375, 0.84, 0.29);
+        _translationNormalizedRect = CGRectMake(0.08, 0.36, 0.84, 0.28);
         _lastRecognizedText = @"";
         _pendingText = @"";
         _ocrStatusText = @"Đang khởi tạo bộ quét";
@@ -799,11 +826,16 @@ static KGTMoveHandleView *KGTCreateMoveHandleView(void) {
     }
 
     CGPoint point = [touch locationInView:overlay];
+    NSString *corner = @"";
+    if ([view isKindOfClass:KGTResizeHandleView.class]) {
+        NSInteger tag = MIN(4, MAX(0, view.tag));
+        corner = @[@"unknown", @"topLeft", @"topRight", @"bottomLeft", @"bottomRight"][tag];
+    }
     [self.probeEntries addObject:[NSString stringWithFormat:
-        @"probe.touch owner=%@ phase=%@ t=%.1f x=%.0f y=%.0f view=%@ recognized=%@",
+        @"probe.touch owner=%@ phase=%@ t=%.1f x=%.0f y=%.0f corner=%@ view=%@ recognized=%@",
         view && [view isDescendantOfView:overlay] ? @"kyo" : @"game",
         touch.phase == UITouchPhaseCancelled ? @"cancelled" : @"ended",
-        touch.timestamp, point.x, point.y,
+        touch.timestamp, point.x, point.y, corner,
         [overlay diagnosticChainForView:view],
         recognized.count > 0 ? [recognized componentsJoinedByString:@","] : @"none"]];
     if (self.probeEntries.count > 30) [self.probeEntries removeObjectAtIndex:0];
@@ -815,8 +847,8 @@ static KGTMoveHandleView *KGTCreateMoveHandleView(void) {
     scan.accessibilityLabel = @"Vùng quét văn bản";
     scan.layer.cornerRadius = 8;
     scan.clipsToBounds = NO;
-    scan.userInteractionEnabled = NO;
-    scan.showsHandles = NO;
+    scan.userInteractionEnabled = YES;
+    scan.showsHandles = YES;
     [self.rootView addSubview:scan];
     self.scanFrame = scan;
 
@@ -824,12 +856,17 @@ static KGTMoveHandleView *KGTCreateMoveHandleView(void) {
     [self.rootView addSubview:translation];
     self.translationFrame = translation;
 
-    // The two logical regions share one rectangle. The visible translation frame
-    // owns the handles; the scan frame remains a passive outline above it.
-    [self.rootView bringSubviewToFront:scan];
-    [self installResizeGestureOnHandle:translation.topLeftHandle corner:1];
-    [self installResizeGestureOnHandle:translation.bottomRightHandle corner:2];
+    // Scan and translated output are independent regions. Each can be moved and
+    // resized without changing the position or size of the other.
+    for (UIView *handle in @[scan.topLeftHandle, scan.topRightHandle, scan.bottomLeftHandle, scan.bottomRightHandle]) {
+        [self installResizeGestureOnHandle:handle corner:handle.tag];
+    }
+    [self installMoveGestureOnHandle:scan.moveHandle];
+    for (UIView *handle in @[translation.topLeftHandle, translation.topRightHandle, translation.bottomLeftHandle, translation.bottomRightHandle]) {
+        [self installResizeGestureOnHandle:handle corner:handle.tag];
+    }
     [self installMoveGestureOnHandle:translation.moveHandle];
+    [self.rootView bringSubviewToFront:scan];
 
     UIVisualEffectView *bar = [[UIVisualEffectView alloc] initWithEffect:
         [UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemMaterialDark]];
@@ -889,32 +926,21 @@ static KGTMoveHandleView *KGTCreateMoveHandleView(void) {
 }
 
 - (void)updateFrameLayout {
-    if (!self.rootView) return;
+    if (!self.rootView || !self.scanFrame || !self.translationFrame) return;
     CGRect bounds = self.rootView.bounds;
     CGRect scanRect = CGRectMake(self.scanNormalizedRect.origin.x * bounds.size.width,
                                  self.scanNormalizedRect.origin.y * bounds.size.height,
                                  self.scanNormalizedRect.size.width * bounds.size.width,
                                  self.scanNormalizedRect.size.height * bounds.size.height);
-    [self applyLinkedScanFrame:scanRect];
-
-    // Record actual converted geometry, not only normalized values, so a future
-    // screenshot mismatch can be traced to parent-view/window coordinate offsets.
-    if (self.hostWindow && self.scanFrame && self.translationFrame) {
-        CGRect rootHost = [self.rootView convertRect:self.rootView.bounds toView:self.hostWindow];
-        CGRect scanHost = [self.scanFrame convertRect:self.scanFrame.bounds toView:self.hostWindow];
-        CGRect translationHost = [self.translationFrame convertRect:self.translationFrame.bounds toView:self.hostWindow];
-        NSString *signature = [NSString stringWithFormat:
-            @"root=%.1f,%.1f,%.1f,%.1f scan=%.1f,%.1f,%.1f,%.1f translation=%.1f,%.1f,%.1f,%.1f host=%.1f,%.1f",
-            rootHost.origin.x, rootHost.origin.y, rootHost.size.width, rootHost.size.height,
-            scanHost.origin.x, scanHost.origin.y, scanHost.size.width, scanHost.size.height,
-            translationHost.origin.x, translationHost.origin.y,
-            translationHost.size.width, translationHost.size.height,
-            self.hostWindow.bounds.size.width, self.hostWindow.bounds.size.height];
-        if (![signature isEqualToString:self.lastFrameGeometryDiagnostic]) {
-            self.lastFrameGeometryDiagnostic = signature;
-            [self recordDiagnostic:[@"frame.geometry " stringByAppendingString:signature]];
-        }
-    }
+    CGRect translationRect = CGRectMake(self.translationNormalizedRect.origin.x * bounds.size.width,
+                                         self.translationNormalizedRect.origin.y * bounds.size.height,
+                                         self.translationNormalizedRect.size.width * bounds.size.width,
+                                         self.translationNormalizedRect.size.height * bounds.size.height);
+    self.scanFrame.frame = [self clampedFrame:scanRect];
+    self.translationFrame.frame = [self clampedFrame:translationRect];
+    self.scanNormalizedRect = [self normalizedRectForFrame:self.scanFrame.frame];
+    self.translationNormalizedRect = [self normalizedRectForFrame:self.translationFrame.frame];
+    [self recordFrameGeometryDiagnostic];
 
     CGFloat barWidth = MIN(480.0, MAX(270.0, bounds.size.width - 20.0));
     CGFloat barHeight = 46.0;
@@ -933,36 +959,31 @@ static KGTMoveHandleView *KGTCreateMoveHandleView(void) {
                       frame.size.width / size.width, frame.size.height / size.height);
 }
 
-- (CGFloat)linkedFrameGap {
-    return MIN(36.0, MAX(16.0, self.rootView.bounds.size.height * 0.035));
+- (CGRect)clampedFrame:(CGRect)frame {
+    CGRect bounds = self.rootView.bounds;
+    frame.size.width = MIN(bounds.size.width, MAX(88.0, frame.size.width));
+    frame.size.height = MIN(bounds.size.height, MAX(52.0, frame.size.height));
+    frame.origin.x = MIN(MAX(0.0, frame.origin.x), MAX(0.0, bounds.size.width - frame.size.width));
+    frame.origin.y = MIN(MAX(0.0, frame.origin.y), MAX(0.0, bounds.size.height - frame.size.height));
+    return frame;
 }
 
-// Keep scan and translation frames linked in size and movement, but vertically
-// separated so the translation glass never covers the pixels being OCR'd.
-- (void)applyLinkedScanFrame:(CGRect)scanFrame {
-    if (!self.rootView || !self.scanFrame || !self.translationFrame) return;
-    CGRect bounds = self.rootView.bounds;
-    CGFloat gap = [self linkedFrameGap];
-    CGFloat maxHeight = MAX(52.0, (bounds.size.height - gap) / 2.0);
-
-    scanFrame.size.width = MIN(bounds.size.width, MAX(88.0, scanFrame.size.width));
-    scanFrame.size.height = MIN(maxHeight, MAX(52.0, scanFrame.size.height));
-    scanFrame.origin.x = MIN(MAX(0.0, scanFrame.origin.x),
-                             MAX(0.0, bounds.size.width - scanFrame.size.width));
-    CGFloat minY = scanFrame.size.height + gap;
-    CGFloat maxY = MAX(minY, bounds.size.height - scanFrame.size.height);
-    scanFrame.origin.y = MIN(MAX(minY, scanFrame.origin.y), maxY);
-
-    // The source game's dialogue is commonly near the bottom edge. Keep the
-    // translation panel immediately ABOVE the scan region, not below it.
-    CGRect translationRect = CGRectMake(scanFrame.origin.x,
-                                        scanFrame.origin.y - scanFrame.size.height - gap,
-                                        scanFrame.size.width,
-                                        scanFrame.size.height);
-    self.scanFrame.frame = scanFrame;
-    self.translationFrame.frame = translationRect;
-    self.scanNormalizedRect = [self normalizedRectForFrame:scanFrame];
-    self.translationNormalizedRect = [self normalizedRectForFrame:translationRect];
+- (void)recordFrameGeometryDiagnostic {
+    if (!self.hostWindow || !self.scanFrame || !self.translationFrame || !self.rootView) return;
+    CGRect rootHost = [self.rootView convertRect:self.rootView.bounds toView:self.hostWindow];
+    CGRect scanHost = [self.scanFrame convertRect:self.scanFrame.bounds toView:self.hostWindow];
+    CGRect translationHost = [self.translationFrame convertRect:self.translationFrame.bounds toView:self.hostWindow];
+    NSString *signature = [NSString stringWithFormat:
+        @"root=%.1f,%.1f,%.1f,%.1f scan=%.1f,%.1f,%.1f,%.1f translation=%.1f,%.1f,%.1f,%.1f host=%.1f,%.1f",
+        rootHost.origin.x, rootHost.origin.y, rootHost.size.width, rootHost.size.height,
+        scanHost.origin.x, scanHost.origin.y, scanHost.size.width, scanHost.size.height,
+        translationHost.origin.x, translationHost.origin.y,
+        translationHost.size.width, translationHost.size.height,
+        self.hostWindow.bounds.size.width, self.hostWindow.bounds.size.height];
+    if (![signature isEqualToString:self.lastFrameGeometryDiagnostic]) {
+        self.lastFrameGeometryDiagnostic = signature;
+        [self recordDiagnostic:[@"frame.geometry " stringByAppendingString:signature]];
+    }
 }
 
 - (void)installResizeGestureOnHandle:(UIView *)handle corner:(NSInteger)corner {
@@ -977,33 +998,57 @@ static KGTMoveHandleView *KGTCreateMoveHandleView(void) {
 - (void)handleCornerResize:(UIPanGestureRecognizer *)gesture {
     if (self.locked || !gesture.view.superview) return;
     UIView *frameView = gesture.view.superview;
-    if (frameView != self.translationFrame) return;
-    CGPoint delta = [gesture translationInView:self.rootView];
-    CGRect scanRect = self.scanFrame.frame;
-    CGFloat minWidth = 88.0;
-    CGFloat minHeight = 52.0;
+    if (frameView != self.scanFrame && frameView != self.translationFrame) return;
 
-    if (gesture.view.tag == 1) {
-        CGFloat right = CGRectGetMaxX(scanRect);
-        CGFloat bottom = CGRectGetMaxY(scanRect);
-        CGFloat newX = MIN(right - minWidth, MAX(0.0, scanRect.origin.x + delta.x));
-        CGFloat newY = MIN(bottom - minHeight, MAX(0.0, scanRect.origin.y + delta.y));
-        scanRect.origin.x = newX;
-        scanRect.origin.y = newY;
-        scanRect.size.width = right - newX;
-        scanRect.size.height = bottom - newY;
-    } else {
-        scanRect.size.width = MAX(minWidth, scanRect.size.width + delta.x);
-        scanRect.size.height = MAX(minHeight, scanRect.size.height + delta.y);
+    if (gesture.state == UIGestureRecognizerStateBegan) {
+        [self.rootView bringSubviewToFront:frameView];
+        return;
+    }
+    if (gesture.state != UIGestureRecognizerStateChanged) return;
+
+    CGPoint delta = [gesture translationInView:self.rootView];
+    CGRect frame = frameView.frame;
+    CGRect bounds = self.rootView.bounds;
+    CGFloat left = CGRectGetMinX(frame), right = CGRectGetMaxX(frame);
+    CGFloat top = CGRectGetMinY(frame), bottom = CGRectGetMaxY(frame);
+    CGFloat minWidth = 88.0, minHeight = 52.0;
+
+    // 1=top-left, 2=top-right, 3=bottom-left, 4=bottom-right.
+    // Keep the opposite corner fixed: the handle always tracks the finger.
+    switch (gesture.view.tag) {
+        case 1:
+            left = MIN(right - minWidth, MAX(0.0, left + delta.x));
+            top = MIN(bottom - minHeight, MAX(0.0, top + delta.y));
+            break;
+        case 2:
+            right = MAX(left + minWidth, MIN(bounds.size.width, right + delta.x));
+            top = MIN(bottom - minHeight, MAX(0.0, top + delta.y));
+            break;
+        case 3:
+            left = MIN(right - minWidth, MAX(0.0, left + delta.x));
+            bottom = MAX(top + minHeight, MIN(bounds.size.height, bottom + delta.y));
+            break;
+        case 4:
+            right = MAX(left + minWidth, MIN(bounds.size.width, right + delta.x));
+            bottom = MAX(top + minHeight, MIN(bounds.size.height, bottom + delta.y));
+            break;
+        default:
+            return;
     }
 
-    [self applyLinkedScanFrame:scanRect];
+    frameView.frame = [self clampedFrame:CGRectMake(left, top, right - left, bottom - top)];
     [gesture setTranslation:CGPointZero inView:self.rootView];
-    CGRect linkedRect = self.scanNormalizedRect;
+    CGRect normalized = [self normalizedRectForFrame:frameView.frame];
+    if (frameView == self.scanFrame) self.scanNormalizedRect = normalized;
+    else self.translationNormalizedRect = normalized;
+
+    NSString *region = frameView == self.scanFrame ? @"scan" : @"translation";
+    NSString *corner = @[@"", @"topLeft", @"topRight", @"bottomLeft", @"bottomRight"][gesture.view.tag];
     [self recordDiagnostic:[NSString stringWithFormat:
-        @"frame.linked.resize x=%.3f y=%.3f w=%.3f h=%.3f",
-        linkedRect.origin.x, linkedRect.origin.y,
-        linkedRect.size.width, linkedRect.size.height]];
+        @"frame.resize region=%@ corner=%@ x=%.3f y=%.3f w=%.3f h=%.3f",
+        region, corner, normalized.origin.x, normalized.origin.y,
+        normalized.size.width, normalized.size.height]];
+    [self recordFrameGeometryDiagnostic];
 }
 
 - (void)installMoveGestureOnHandle:(UIView *)handle {
@@ -1020,27 +1065,34 @@ static KGTMoveHandleView *KGTCreateMoveHandleView(void) {
 - (void)handleFrameMove:(UIPanGestureRecognizer *)gesture {
     if (self.locked || !gesture.view) return;
     UIView *frameView = gesture.view.superview;
-    if (frameView != self.translationFrame) return;
+    if (frameView != self.scanFrame && frameView != self.translationFrame) return;
 
     if (gesture.state == UIGestureRecognizerStateBegan) {
-        [self recordDiagnostic:@"frame.linked.move.begin source=translation"];
+        [self.rootView bringSubviewToFront:frameView];
+        [self recordDiagnostic:[NSString stringWithFormat:@"frame.move.begin region=%@",
+            frameView == self.scanFrame ? @"scan" : @"translation"]];
         return;
     }
     if (gesture.state != UIGestureRecognizerStateChanged) return;
 
     CGPoint delta = [gesture translationInView:self.rootView];
     if (fabs(delta.x) < 0.01 && fabs(delta.y) < 0.01) return;
-    CGRect scanRect = self.scanFrame.frame;
-    scanRect.origin.x += delta.x;
-    scanRect.origin.y += delta.y;
-    [self applyLinkedScanFrame:scanRect];
+    CGRect frame = frameView.frame;
+    frame.origin.x += delta.x;
+    frame.origin.y += delta.y;
+    frameView.frame = [self clampedFrame:frame];
     [gesture setTranslation:CGPointZero inView:self.rootView];
 
-    CGRect linkedRect = self.scanNormalizedRect;
+    CGRect normalized = [self normalizedRectForFrame:frameView.frame];
+    if (frameView == self.scanFrame) self.scanNormalizedRect = normalized;
+    else self.translationNormalizedRect = normalized;
+
     [self recordDiagnostic:[NSString stringWithFormat:
-        @"frame.linked.move x=%.3f y=%.3f w=%.3f h=%.3f",
-        linkedRect.origin.x, linkedRect.origin.y,
-        linkedRect.size.width, linkedRect.size.height]];
+        @"frame.move region=%@ x=%.3f y=%.3f w=%.3f h=%.3f",
+        frameView == self.scanFrame ? @"scan" : @"translation",
+        normalized.origin.x, normalized.origin.y,
+        normalized.size.width, normalized.size.height]];
+    [self recordFrameGeometryDiagnostic];
 }
 
 - (BOOL)gestureRecognizer:(UIGestureRecognizer *)gestureRecognizer
@@ -1103,6 +1155,7 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
 
 - (void)resetRegionFrames {
     self.scanNormalizedRect = CGRectMake(0.08, 0.70, 0.84, 0.29);
+    self.translationNormalizedRect = CGRectMake(0.08, 0.36, 0.84, 0.28);
     [self updateFrameLayout];
 }
 
@@ -1305,8 +1358,8 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
         return;
     }
 
-    // Convert the shared scan frame through UIKit's hierarchy into host-window
-    // coordinates. This avoids assuming the overlay root and UIWindow have identical origins.
+    // Convert the independently placed scan frame through UIKit's hierarchy
+    // into host-window coordinates; the output frame has its own geometry.
     CGRect sourceRect = [self.scanFrame convertRect:self.scanFrame.bounds toView:self.hostWindow];
     UIImage *crop = [self cropImage:snapshot toHostRect:sourceRect];
     if (!crop) return;
