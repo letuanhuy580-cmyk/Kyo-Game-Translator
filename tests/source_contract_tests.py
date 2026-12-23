@@ -628,6 +628,20 @@ class ContextAndModelSelectionTests(unittest.TestCase):
     def test_missing_ai_profile_has_a_distinct_runtime_status(self):
         self.assertIn('@"configuration_missing": @"chưa cấu hình AI ngữ cảnh"', self.runtime)
 
+    def test_ai_context_recovers_legacy_saved_online_accounts(self):
+        service = source("src/Core/KGTTranslationService.m")
+        self.assertIn("[self.accountStore allAccounts]", service)
+        self.assertIn("accountSupportsAI", service)
+        self.assertIn("accountHasCredential", service)
+        self.assertIn("ai-auto-%@", service)
+        self.assertIn("KGTConnectionProfileRoleAIContext", service)
+
+    def test_api_manager_has_a_dedicated_ai_context_connection_test(self):
+        manager = source("src/UI/KGTAPIManagerViewController.m")
+        self.assertIn('@"Kiểm tra AI ngữ cảnh"', manager)
+        self.assertIn("mode:KGTTranslationModeAIContext", manager)
+        self.assertIn("mode:mode", manager)
+
 
 class DedicatedGameMenuTests(unittest.TestCase):
     @classmethod
