@@ -745,7 +745,11 @@ class OfflineTranslationContractTests(unittest.TestCase):
         self.assertIn("sourceLanguageHint", self.bridge)
         self.assertIn('@"KGTSourceLanguage"', self.provider)
         self.assertIn('@"KGTTargetLanguage"', self.provider)
-        self.assertIn("language_pair=%@->%@", source("src/Runtime/KGTLiveGameRuntime.m"))
+        runtime = source("src/Runtime/KGTLiveGameRuntime.m")
+        self.assertIn("language_pair=%@->%@", runtime)
+        self.assertIn('NSString *languagePair = (sourceHint.length > 0 && targetHint.length > 0)', runtime)
+        self.assertIn('NSString *sourceHint = [error.userInfo[@"KGTSourceLanguage"]', runtime)
+        self.assertIn('NSString *targetHint = [error.userInfo[@"KGTTargetLanguage"]', runtime)
         self.assertIn("không tự chuyển sang API", self.manager)
         self.assertIn("activateOfflineTranslation", self.manager)
 

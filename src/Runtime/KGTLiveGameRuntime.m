@@ -1546,6 +1546,14 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
                     ? error.userInfo[@"KGTTranslationEngine"] : @"unknown";
                 NSString *category = [error.userInfo[@"KGTErrorCategory"] isKindOfClass:NSString.class]
                     ? error.userInfo[@"KGTErrorCategory"] : @"provider_error";
+                // Keep only language identifiers in diagnostics; never include OCR text.
+                NSString *sourceHint = [error.userInfo[@"KGTSourceLanguage"] isKindOfClass:NSString.class]
+                    ? error.userInfo[@"KGTSourceLanguage"] : @"";
+                NSString *targetHint = [error.userInfo[@"KGTTargetLanguage"] isKindOfClass:NSString.class]
+                    ? error.userInfo[@"KGTTargetLanguage"] : @"";
+                NSString *languagePair = (sourceHint.length > 0 && targetHint.length > 0)
+                    ? [NSString stringWithFormat:@" language_pair=%@->%@", sourceHint, targetHint]
+                    : @"";
                 [strongSelf recordDiagnostic:[NSString stringWithFormat:
                     @"translation.failed request=%@ mode=%@ engine=%@ reason=%@ domain=%@ code=%ld%@ elapsed_ms=%.0f",
                     requestID, modeKey, engine, category, error.domain ?: @"unknown", (long)error.code,
