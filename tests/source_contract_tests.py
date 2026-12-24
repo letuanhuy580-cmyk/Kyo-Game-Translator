@@ -289,7 +289,7 @@ class ImageImportUITests(unittest.TestCase):
         self.assertNotIn("writeToFile:", self.ui)
 
     def test_photos_vision_and_safari_frameworks_are_linked_for_both_targets(self):
-        self.assertIn("KyoGameTranslator_FRAMEWORKS = Foundation UIKit Security Vision PhotosUI SafariServices", self.makefile)
+        self.assertRegex(self.makefile, r"KyoGameTranslator_FRAMEWORKS = Foundation UIKit (?:QuartzCore )?Security Vision PhotosUI SafariServices")
         self.assertIn("KyoGameTranslatorPrefs_FRAMEWORKS = Foundation UIKit Security Vision PhotosUI SafariServices", self.makefile)
         self.assertIn("src/UI/KGTFloatingPanelView.m", self.makefile)
         self.assertIn("src/Presentation/KGTOverlayCoordinator.m", self.makefile)
@@ -471,7 +471,8 @@ class LiveGameRuntimeTests(unittest.TestCase):
         translate = self.runtime[start:end]
         self.assertIn("BOOL ownsActiveSlot", translate)
         self.assertIn("isEqualToString:requestID", translate)
-        self.assertIn("translation.partial", translate)
+        self.assertIn('@"translation.%@"', translate)
+        self.assertIn('@"partial"', translate)
         self.assertIn("translation.slot_released", translate)
         self.assertIn("translation.slot_not_owned", translate)
         self.assertIn("translation.superseded", translate)
@@ -704,6 +705,37 @@ class DedicatedGameMenuTests(unittest.TestCase):
         self.assertIn("[self refreshMenuDiagnostics]", self.runtime)
         self.assertIn("self.ocrStatusLabel.text = self.ocrStatusText", self.menu_m)
 
+
+
+class DisplaySettingsContractTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.display = source("src/UI/KGTDisplaySettingsViewController.m")
+        cls.display_header = source("src/UI/KGTDisplaySettingsViewController.h")
+        cls.runtime = source("src/Runtime/KGTLiveGameRuntime.m")
+        cls.makefile = source("Makefile")
+
+    def test_display_settings_screen_is_compiled_and_reachable(self):
+        self.assertIn("src/UI/KGTDisplaySettingsViewController.m", self.makefile)
+        self.assertIn("KGTDisplaySettingsViewController.h", self.runtime)
+        self.assertIn("openDisplaySettingsHandler", self.runtime)
+
+    def test_preview_and_position_presets_exist(self):
+        for label in ("Xem trước vị trí bản dịch", "Góc trên trái",
+                      "Góc dưới phải", "Chính giữa", "Tùy chỉnh"):
+            with self.subTest(label=label):
+                self.assertIn(label, self.display)
+
+    def test_horizontal_and_vertical_alignment_are_applied(self):
+        self.assertIn("NSTextAlignment", self.display_header)
+        self.assertIn("UIControlContentVerticalAlignment", self.display_header)
+        self.assertIn("setTextAlignment:horizontalAlignment verticalAlignment:verticalAlignment", self.runtime)
+
+    def test_display_preferences_are_persisted(self):
+        for key in ("translationRect", "translationHorizontalAlignment",
+                    "translationVerticalAlignment", "showsLatestTranslation"):
+            with self.subTest(key=key):
+                self.assertIn(key, self.runtime)
 
 
 class DisplaySettingsContractTests(unittest.TestCase):

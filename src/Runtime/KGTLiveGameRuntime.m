@@ -707,9 +707,12 @@ static KGTMoveHandleView *KGTCreateMoveHandleView(void) {
             CGRectGetMaxY(savedTranslationRect) <= 1.0) {
             _translationNormalizedRect = savedTranslationRect;
         }
-        NSInteger savedHorizontalAlignment = [layoutDefaults integerForKey:@"com.kyo.gametranslator.translationHorizontalAlignment"];
+        id savedHorizontalValue = [layoutDefaults objectForKey:@"com.kyo.gametranslator.translationHorizontalAlignment"];
+        NSInteger savedHorizontalAlignment = [savedHorizontalValue respondsToSelector:@selector(integerValue)]
+            ? [savedHorizontalValue integerValue] : -1;
         _translationTextAlignment = savedHorizontalAlignment >= NSTextAlignmentLeft &&
-            savedHorizontalAlignment <= NSTextAlignmentRight ? (NSTextAlignment)savedHorizontalAlignment : NSTextAlignmentCenter;
+            savedHorizontalAlignment <= NSTextAlignmentRight
+            ? (NSTextAlignment)savedHorizontalAlignment : NSTextAlignmentCenter;
         NSInteger savedVerticalAlignment = [layoutDefaults integerForKey:@"com.kyo.gametranslator.translationVerticalAlignment"];
         _translationVerticalAlignment = savedVerticalAlignment == UIControlContentVerticalAlignmentTop ||
             savedVerticalAlignment == UIControlContentVerticalAlignmentBottom

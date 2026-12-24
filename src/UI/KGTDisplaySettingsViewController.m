@@ -1,5 +1,6 @@
 #import "KGTDisplaySettingsViewController.h"
 #import <math.h>
+#import <QuartzCore/QuartzCore.h>
 
 @interface KGTPreviewAlignedLabel : UILabel
 @property (nonatomic) UIControlContentVerticalAlignment verticalAlignment;
