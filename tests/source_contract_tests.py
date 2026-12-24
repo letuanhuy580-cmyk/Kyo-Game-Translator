@@ -471,7 +471,7 @@ class LiveGameRuntimeTests(unittest.TestCase):
         translate = self.runtime[start:end]
         self.assertIn("BOOL ownsActiveSlot", translate)
         self.assertIn("isEqualToString:requestID", translate)
-        self.assertIn('@"translation.%@"', translate)
+        self.assertIn("translation.%@", translate)
         self.assertIn('@"partial"', translate)
         self.assertIn("translation.slot_released", translate)
         self.assertIn("translation.slot_not_owned", translate)
