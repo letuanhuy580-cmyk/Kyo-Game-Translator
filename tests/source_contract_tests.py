@@ -750,6 +750,9 @@ class OfflineTranslationContractTests(unittest.TestCase):
         self.assertIn('NSString *languagePair = (sourceHint.length > 0 && targetHint.length > 0)', runtime)
         self.assertIn('NSString *sourceHint = [error.userInfo[@"KGTSourceLanguage"]', runtime)
         self.assertIn('NSString *targetHint = [error.userInfo[@"KGTTargetLanguage"]', runtime)
+        self.assertEqual(runtime.count("NSString *sourceHint ="), 1)
+        self.assertEqual(runtime.count("NSString *targetHint ="), 1)
+        self.assertEqual(runtime.count("NSString *languagePair ="), 1)
         self.assertIn("không tự chuyển sang API", self.manager)
         self.assertIn("activateOfflineTranslation", self.manager)
 

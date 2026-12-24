@@ -1574,13 +1574,6 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
                     @"invalid_request": @"yêu cầu dịch không hợp lệ"
                 };
                 NSString *reasonLabel = reasonLabels[category] ?: @"dịch thất bại";
-                NSString *sourceHint = [error.userInfo[@"KGTSourceLanguage"] isKindOfClass:NSString.class]
-                    ? error.userInfo[@"KGTSourceLanguage"] : @"";
-                NSString *targetHint = [error.userInfo[@"KGTTargetLanguage"] isKindOfClass:NSString.class]
-                    ? error.userInfo[@"KGTTargetLanguage"] : @"";
-                NSString *languagePair = (sourceHint.length > 0 && targetHint.length > 0)
-                    ? [NSString stringWithFormat:@" language_pair=%@->%@", sourceHint, targetHint]
-                    : @"";
                 strongSelf.lastTranslationError = [NSString stringWithFormat:@"%@ · %@", reasonLabel, engine];
                 NSString *frameStatus = strongSelf.lastTranslationText.length > 0
                     ? [NSString stringWithFormat:@"Bản dịch cũ · bản mới lỗi: %@", reasonLabel]
