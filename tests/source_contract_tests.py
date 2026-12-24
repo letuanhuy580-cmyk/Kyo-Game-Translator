@@ -80,8 +80,8 @@ class ProviderContractTests(unittest.TestCase):
                 self.assertIn(key, self.provider)
 
     def test_network_timeouts_and_ephemeral_session(self):
-        self.assertIn("timeoutIntervalForRequest = 30.0", self.provider)
-        self.assertIn("timeoutIntervalForResource = 45.0", self.provider)
+        self.assertIn("timeoutIntervalForRequest = 45.0", self.provider)
+        self.assertIn("timeoutIntervalForResource = 60.0", self.provider)
         self.assertIn("configuration.URLCache = nil", self.provider)
         self.assertIn("NSURLSessionConfiguration ephemeralSessionConfiguration", self.provider)
 
@@ -709,6 +709,8 @@ class OfflineTranslationContractTests(unittest.TestCase):
         self.assertIn("weak_import", self.bridge_header)
         self.assertIn("KGTOfflineTranslate", self.provider)
         self.assertIn("LanguageAvailability()", self.bridge)
+        self.assertIn("preferredStrategy: .lowLatency", self.bridge)
+        self.assertIn("translationTask(source: nil, target: target, preferredStrategy: .lowLatency)", self.bridge)
         self.assertIn("supportedLanguages", self.bridge)
         self.assertIn("languageCode?.identifier", self.bridge)
         self.assertIn("minimalIdentifier", self.bridge)
@@ -738,8 +740,17 @@ class OfflineTranslationContractTests(unittest.TestCase):
         self.assertIn("translationTask(source: nil, target: target)", self.bridge)
         self.assertIn("prepareTranslation()", self.bridge)
         self.assertIn("unsupported_pair", self.bridge)
+        self.assertIn("sourceLanguageHint", self.bridge)
+        self.assertIn('@"KGTSourceLanguage"', self.provider)
+        self.assertIn('@"KGTTargetLanguage"', self.provider)
+        self.assertIn("language_pair=%@->%@", source("src/Runtime/KGTLiveGameRuntime.m"))
         self.assertIn("không tự chuyển sang API", self.manager)
         self.assertIn("activateOfflineTranslation", self.manager)
+
+    def test_gemini_translation_uses_latency_sensitive_thinking_level(self):
+        self.assertIn('@"thinkingLevel": @"LOW"', self.provider)
+        self.assertIn('containsString:@"flash-lite"', self.provider)
+        self.assertIn('configuration.timeoutIntervalForRequest = 45.0', self.provider)
 
     def test_gemini_503_is_retried_and_classified_as_transient_service_unavailable(self):
         self.assertIn("http.statusCode == 503 && retryCount < 2", self.provider)
@@ -747,6 +758,14 @@ class OfflineTranslationContractTests(unittest.TestCase):
         self.assertIn('errorInfo[@"KGTErrorCategory"] = @"service_unavailable"', self.provider)
         runtime = source("src/Runtime/KGTLiveGameRuntime.m")
         self.assertIn('@"service_unavailable": @"Gemini đang quá tải tạm thời"', runtime)
+
+class TranslationFramePlacementTests(unittest.TestCase):
+    def test_translation_output_defaults_to_bottom_left_and_reopen_bubble_stays_opposite(self):
+        runtime = source("src/Runtime/KGTLiveGameRuntime.m")
+        self.assertIn("_translationNormalizedRect = CGRectMake(0.03, 0.68, 0.66, 0.26)", runtime)
+        self.assertIn("self.translationNormalizedRect = CGRectMake(0.03, 0.68, 0.66, 0.26)", runtime)
+        self.assertIn("bounds.size.width - 70.0", runtime)
+
 
 class TranslationReliabilityTests(unittest.TestCase):
     @classmethod

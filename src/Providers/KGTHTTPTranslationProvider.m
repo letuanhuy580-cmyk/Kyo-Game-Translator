@@ -41,20 +41,29 @@ static void KGTOfflineTranslationDidComplete(
         : @"";
     NSString *category = @"session_failed";
     NSString *message = payload.length > 0 ? payload : @"Apple Translation không thể hoàn tất bản dịch.";
+    NSMutableDictionary *userInfo = [@{
+        NSLocalizedDescriptionKey: message ?: @"Dịch ngoại tuyến thất bại.",
+        @"KGTErrorCategory": category,
+        @"KGTTranslationEngine": @"apple_translation"
+    } mutableCopy];
     if ([payload hasPrefix:@"KGTERR|"]) {
         NSArray<NSString *> *parts = [payload componentsSeparatedByString:@"|"];
-        if (parts.count >= 3) {
+        if (parts.count >= 5 && [parts[1] isEqualToString:@"unsupported_pair"]) {
             category = parts[1].length > 0 ? parts[1] : @"session_failed";
+            userInfo[@"KGTErrorCategory"] = category;
+            userInfo[@"KGTSourceLanguage"] = parts[2];
+            userInfo[@"KGTTargetLanguage"] = parts[3];
+            message = [[parts subarrayWithRange:NSMakeRange(4, parts.count - 4)] componentsJoinedByString:@"|"];
+        } else if (parts.count >= 3) {
+            category = parts[1].length > 0 ? parts[1] : @"session_failed";
+            userInfo[@"KGTErrorCategory"] = category;
             message = [[parts subarrayWithRange:NSMakeRange(2, parts.count - 2)] componentsJoinedByString:@"|"];
         }
     }
+    userInfo[NSLocalizedDescriptionKey] = message ?: @"Dịch ngoại tuyến thất bại.";
     NSError *error = [NSError errorWithDomain:KGTHTTPTranslationProviderErrorDomain
                                          code:10
-                                     userInfo:@{
-                                         NSLocalizedDescriptionKey: message ?: @"Dịch ngoại tuyến thất bại.",
-                                         @"KGTErrorCategory": category,
-                                         @"KGTTranslationEngine": @"apple_translation"
-                                     }];
+                                     userInfo:userInfo];
     completion(nil, error);
 }
 
@@ -71,8 +80,8 @@ static void KGTOfflineTranslationDidComplete(
     configuration.HTTPCookieStorage = nil;
     configuration.URLCache = nil;
     configuration.requestCachePolicy = NSURLRequestReloadIgnoringLocalCacheData;
-    configuration.timeoutIntervalForRequest = 30.0;
-    configuration.timeoutIntervalForResource = 45.0;
+    configuration.timeoutIntervalForRequest = 45.0;
+    configuration.timeoutIntervalForResource = 60.0;
     return [self initWithAccount:account credentialVault:credentialVault sessionConfiguration:configuration];
 }
 
@@ -239,7 +248,19 @@ static void KGTOfflineTranslationDidComplete(
                @"input":prompt};
     } else if([provider isEqualToString:KGTProviderGemini]){
         [request setValue:apiKey forHTTPHeaderField:@"x-goog-api-key"];
-        body=@{@"contents":@[@{@"role":@"user",@"parts":@[@{@"text":prompt}]}]};
+        NSMutableDictionary *geminiBody = [@{
+            @"contents":@[@{@"role":@"user",@"parts":@[@{@"text":prompt}]}]
+        } mutableCopy];
+        NSString *modelIdentifier = self.account.modelIdentifier.lowercaseString ?: @"";
+        BOOL isFlashLite = [modelIdentifier containsString:@"flash-lite"];
+        BOOL supportsThinkingLevel = [modelIdentifier hasPrefix:@"gemini-3."] ||
+                                     [modelIdentifier hasPrefix:@"gemini-4-"];
+        if (supportsThinkingLevel && !isFlashLite) {
+            geminiBody[@"generationConfig"] = @{
+                @"thinkingConfig": @{ @"thinkingLevel": @"LOW" }
+            };
+        }
+        body = geminiBody;
     } else if([provider isEqualToString:KGTProviderDeepL]){
         [request setValue:[NSString stringWithFormat:@"DeepL-Auth-Key %@",apiKey] forHTTPHeaderField:@"Authorization"];
         NSMutableDictionary *deepL=[@{@"text":@[text],@"target_lang":targetLanguage.uppercaseString} mutableCopy];

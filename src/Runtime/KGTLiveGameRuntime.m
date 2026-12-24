@@ -714,7 +714,7 @@ static KGTMoveHandleView *KGTCreateMoveHandleView(void) {
         _translationService = [[KGTTranslationService alloc] init];
         // Default scan box follows the bottom dialogue panel from the tested game layout.
         _scanNormalizedRect = CGRectMake(0.08, 0.70, 0.84, 0.29);
-        _translationNormalizedRect = CGRectMake(0.08, 0.36, 0.84, 0.28);
+        _translationNormalizedRect = CGRectMake(0.03, 0.68, 0.66, 0.26);
         _lastRecognizedText = @"";
         _pendingText = @"";
         _ocrStatusText = @"Đang khởi tạo bộ quét";
@@ -948,7 +948,7 @@ static KGTMoveHandleView *KGTCreateMoveHandleView(void) {
     self.toolbar.frame = CGRectMake((bounds.size.width - barWidth) / 2.0,
                                     MAX(8.0, self.rootView.safeAreaInsets.top + 7.0),
                                     barWidth, barHeight);
-    self.unlockBubble.frame = CGRectMake(12.0,
+    self.unlockBubble.frame = CGRectMake(MAX(12.0, bounds.size.width - 70.0),
                                          MAX(12.0, bounds.size.height - self.rootView.safeAreaInsets.bottom - 58.0),
                                          58.0, 38.0);
 }
@@ -1156,7 +1156,7 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
 
 - (void)resetRegionFrames {
     self.scanNormalizedRect = CGRectMake(0.08, 0.70, 0.84, 0.29);
-    self.translationNormalizedRect = CGRectMake(0.08, 0.36, 0.84, 0.28);
+    self.translationNormalizedRect = CGRectMake(0.03, 0.68, 0.66, 0.26);
     [self updateFrameLayout];
 }
 
@@ -1547,8 +1547,9 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
                 NSString *category = [error.userInfo[@"KGTErrorCategory"] isKindOfClass:NSString.class]
                     ? error.userInfo[@"KGTErrorCategory"] : @"provider_error";
                 [strongSelf recordDiagnostic:[NSString stringWithFormat:
-                    @"translation.failed request=%@ mode=%@ engine=%@ reason=%@ domain=%@ code=%ld elapsed_ms=%.0f",
-                    requestID, modeKey, engine, category, error.domain ?: @"unknown", (long)error.code, elapsedMs]];
+                    @"translation.failed request=%@ mode=%@ engine=%@ reason=%@ domain=%@ code=%ld%@ elapsed_ms=%.0f",
+                    requestID, modeKey, engine, category, error.domain ?: @"unknown", (long)error.code,
+                    languagePair, elapsedMs]];
 
                 NSDictionary<NSString *, NSString *> *reasonLabels = @{
                     @"unsupported_pair": @"cặp ngôn ngữ chưa hỗ trợ",
@@ -1565,6 +1566,13 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
                     @"invalid_request": @"yêu cầu dịch không hợp lệ"
                 };
                 NSString *reasonLabel = reasonLabels[category] ?: @"dịch thất bại";
+                NSString *sourceHint = [error.userInfo[@"KGTSourceLanguage"] isKindOfClass:NSString.class]
+                    ? error.userInfo[@"KGTSourceLanguage"] : @"";
+                NSString *targetHint = [error.userInfo[@"KGTTargetLanguage"] isKindOfClass:NSString.class]
+                    ? error.userInfo[@"KGTTargetLanguage"] : @"";
+                NSString *languagePair = (sourceHint.length > 0 && targetHint.length > 0)
+                    ? [NSString stringWithFormat:@" language_pair=%@->%@", sourceHint, targetHint]
+                    : @"";
                 strongSelf.lastTranslationError = [NSString stringWithFormat:@"%@ · %@", reasonLabel, engine];
                 NSString *frameStatus = strongSelf.lastTranslationText.length > 0
                     ? [NSString stringWithFormat:@"Bản dịch cũ · bản mới lỗi: %@", reasonLabel]
