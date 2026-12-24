@@ -662,8 +662,20 @@ class OfflineTranslationContractTests(unittest.TestCase):
         self.assertIn("translationTask(source: nil, target: target)", self.bridge)
         self.assertIn("UIHostingController", self.bridge)
         self.assertIn("30_000_000_000", self.bridge)
-        self.assertNotIn("NLLanguageRecognizer", self.bridge)
+        self.assertIn("import NaturalLanguage", self.bridge)
+        self.assertIn("NLLanguageRecognizer()", self.bridge)
+        self.assertIn("languageHypotheses(withMaximum: 1)", self.bridge)
+        self.assertIn("confidence >= 0.85", self.bridge)
+        self.assertIn("kgtLanguageBaseCode(detectedLanguage.rawValue)", self.bridge)
         self.assertIn('@_cdecl("KGTOfflineTranslate")', self.bridge)
+
+    def test_same_target_language_is_returned_without_calling_translation(self):
+        guard = self.bridge.index("if kgtIsAlreadyInTargetLanguage(text, targetCode: targetCode)")
+        status = self.bridge.index("availability.status(for: text, to: target)")
+        self.assertLess(guard, status)
+        same_language = self.bridge[guard:status]
+        self.assertIn("text.withCString { callback(context, $0, nil) }", same_language)
+        self.assertIn("return", same_language)
 
     def test_offline_translation_never_falls_through_to_api_key_or_http(self):
         start = self.provider.index('if ([provider isEqualToString:KGTProviderOffline])')

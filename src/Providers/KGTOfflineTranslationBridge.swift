@@ -2,6 +2,29 @@ import Foundation
 import Translation
 import SwiftUI
 import UIKit
+import NaturalLanguage
+
+private func kgtLanguageBaseCode(_ identifier: String) -> String {
+    let normalized = identifier.replacingOccurrences(of: "_", with: "-").lowercased()
+    return normalized.split(separator: "-").first.map(String.init) ?? normalized
+}
+
+// Apple Translation rejects a same-language pair (for example vi -> vi).
+// Only short-circuit when a separate detector is highly confident that the
+// OCR sample is already in the requested target language. All other samples
+// continue through Apple's own whole-text language detection.
+private func kgtIsAlreadyInTargetLanguage(_ text: String, targetCode: String) -> Bool {
+    guard text.count >= 20 else { return false }
+
+    let recognizer = NLLanguageRecognizer()
+    recognizer.processString(text)
+    guard let detectedLanguage = recognizer.dominantLanguage else { return false }
+
+    let confidence = recognizer.languageHypotheses(withMaximum: 1)[detectedLanguage] ?? 0
+    guard confidence >= 0.85 else { return false }
+
+    return kgtLanguageBaseCode(detectedLanguage.rawValue) == kgtLanguageBaseCode(targetCode)
+}
 
 private enum KGTOfflineBridgeError: LocalizedError {
     case requiresIOS18
@@ -162,6 +185,13 @@ public func KGTOfflineTranslate(
             }
 
             let target = Locale.Language(identifier: targetCode)
+            if kgtIsAlreadyInTargetLanguage(text, targetCode: targetCode) {
+                // The OCR text is already in the requested language; return it
+                // as a successful no-op instead of asking Apple to translate vi -> vi.
+                text.withCString { callback(context, $0, nil) }
+                return
+            }
+
             let availability = LanguageAvailability()
             // Let Apple identify the source from the whole OCR sample instead of
             // forcing a noisy single-label guess from a partial string.
