@@ -467,6 +467,7 @@ class LiveGameRuntimeTests(unittest.TestCase):
         self.assertIn("translationLayoutChangedHandler", self.menu)
         self.assertIn("setTranslationTextAlignment:", self.runtime)
         self.assertIn("applyTranslationPlacement", self.runtime)
+        self.assertIn("if (placementChanged) [self applyTranslationPlacement]", self.runtime)
         self.assertIn("KGTLiveTranslationPlacement", self.runtime)
         self.assertIn("KGTLiveTranslationAlignment", self.runtime)
 

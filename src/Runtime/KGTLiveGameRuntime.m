@@ -919,12 +919,15 @@ static KGTMoveHandleView *KGTCreateMoveHandleView(void) {
         });
         return;
     }
-    self.translationPlacement = MIN(2, MAX(0, placement));
+    NSInteger nextPlacement = MIN(2, MAX(0, placement));
+    BOOL placementChanged = self.translationPlacement != nextPlacement;
+    self.translationPlacement = nextPlacement;
     self.translationAlignment = MIN(2, MAX(0, alignment));
     [NSUserDefaults.standardUserDefaults setInteger:self.translationPlacement forKey:KGTTranslationPlacementDefaultsKey];
     [NSUserDefaults.standardUserDefaults setInteger:self.translationAlignment forKey:KGTTranslationAlignmentDefaultsKey];
     [self.translationFrame setTranslationTextAlignment:[self textAlignmentForOption:self.translationAlignment]];
-    [self applyTranslationPlacement];
+    // Changing text alignment must not undo a user's manual drag of the box.
+    if (placementChanged) [self applyTranslationPlacement];
     [self recordDiagnostic:[NSString stringWithFormat:@"translation.layout placement=%ld alignment=%ld",
         (long)self.translationPlacement, (long)self.translationAlignment]];
 }

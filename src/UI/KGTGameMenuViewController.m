@@ -15,6 +15,8 @@
 @property (nonatomic, strong) UIView *translationPreviewCanvas;
 @property (nonatomic, strong) UIView *translationPreviewBubble;
 @property (nonatomic, strong) UILabel *translationPreviewLabel;
+- (UIView *)translationLayoutCard;
+- (void)updateTranslationPreviewLayout;
 @end
 
 @implementation KGTGameMenuViewController
