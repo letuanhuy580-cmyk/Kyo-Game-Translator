@@ -61,21 +61,12 @@ private struct KGTOfflineTranslationTaskView: View {
 
     @State private var didComplete = false
 
-    @ViewBuilder
     var body: some View {
-        if #available(iOS 26.4, *) {
-            Color.clear
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .translationTask(source: nil, target: target, preferredStrategy: .lowLatency) { session in
-                    await runTranslation(using: session)
-                }
-        } else {
-            Color.clear
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .translationTask(source: nil, target: target) { session in
-                    await runTranslation(using: session)
-                }
-        }
+        Color.clear
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .translationTask(source: nil, target: target) { session in
+                await runTranslation(using: session)
+            }
     }
 
     @MainActor
@@ -222,12 +213,10 @@ public func KGTOfflineTranslate(
             }
 
             let requestedTarget = Locale.Language(identifier: targetCode)
-            let availability: LanguageAvailability
-            if #available(iOS 26.4, *) {
-                availability = LanguageAvailability(preferredStrategy: .lowLatency)
-            } else {
-                availability = LanguageAvailability()
-            }
+            // Use the baseline Translation APIs provided by the Xcode SDK
+            // on the Theos runner. Apps built with pre-iOS-26.4 SDKs use the
+            // traditional low-latency model by default.
+            let availability = LanguageAvailability()
             let supportedLanguages = await availability.supportedLanguages
             // Prefer an exact script/region match, then fall back to the same
             // base language when the system lists a more general variant.
