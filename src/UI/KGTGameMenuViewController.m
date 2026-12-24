@@ -128,6 +128,7 @@
     UILabel *actionsTitle = [self labelWithText:@"ĐIỀU KHIỂN" size:11 weight:UIFontWeightBold color:[UIColor colorWithWhite:1 alpha:0.6]];
     [content addArrangedSubview:actionsTitle];
 
+    [content addArrangedSubview:[self actionButton:@"Cài đặt hiển thị" subtitle:@"Xem trước vị trí bản dịch, căn chữ và kéo thả khung" selector:@selector(openDisplaySettings)]];
     [content addArrangedSubview:[self actionButton:@"Dịch vụ / API và Model" subtitle:@"Thêm nhiều API key, chọn model và cấu hình đang dùng" selector:@selector(openAPI)]];
     [content addArrangedSubview:[self actionButton:@"Ngữ cảnh AI" subtitle:@"Thiết lập thông tin game, nhân vật và cách xưng hô" selector:@selector(openAIContext)]];
     self.scanToggleButton = [self actionButton:self.isScanning ? @"Tạm dừng quét" : @"Tiếp tục quét" subtitle:@"Bật hoặc tạm dừng OCR trong vùng đã chọn" selector:@selector(toggleScanning)];
@@ -248,6 +249,7 @@
 - (void)closeMenu {
     [self dismissViewControllerAnimated:YES completion:nil];
 }
+- (void)openDisplaySettings { if (self.openDisplaySettingsHandler) self.openDisplaySettingsHandler(); }
 - (void)openAPI { if (self.openAPIHandler) self.openAPIHandler(); }
 - (void)openAIContext { if (self.openAIContextHandler) self.openAIContextHandler(); }
 - (void)toggleScanning { if (self.toggleScanningHandler) self.toggleScanningHandler(); }

@@ -30,6 +30,7 @@ KyoGameTranslator_FILES = \
 	src/Presentation/KGTOverlayCoordinator.m \
 	src/UI/KGTAPIManagerViewController.m \
 	src/UI/KGTGameMenuViewController.m \
+	src/UI/KGTDisplaySettingsViewController.m \
 	src/UI/KGTContextPromptViewController.m \
 	src/UI/KGTTranslateViewController.m \
 	src/UI/KGTSettingsViewController.m \

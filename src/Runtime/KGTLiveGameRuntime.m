@@ -9,6 +9,7 @@
 #import "../UI/KGTAPIManagerViewController.h"
 #import "../UI/KGTContextPromptViewController.h"
 #import "../UI/KGTGameMenuViewController.h"
+#import "../UI/KGTDisplaySettingsViewController.h"
 
 #pragma mark - Editable region frames
 
@@ -155,18 +156,43 @@ static KGTMoveHandleView *KGTCreateMoveHandleView(void) {
 
 @end
 
+@interface KGTLiveAlignedLabel : UILabel
+@property (nonatomic) UIControlContentVerticalAlignment verticalAlignment;
+@end
+
+@implementation KGTLiveAlignedLabel
+
+- (CGRect)textRectForBounds:(CGRect)bounds limitedToNumberOfLines:(NSInteger)numberOfLines {
+    CGRect textRect = [super textRectForBounds:bounds limitedToNumberOfLines:numberOfLines];
+    if (self.verticalAlignment == UIControlContentVerticalAlignmentTop) {
+        textRect.origin.y = CGRectGetMinY(bounds);
+    } else if (self.verticalAlignment == UIControlContentVerticalAlignmentBottom) {
+        textRect.origin.y = CGRectGetMaxY(bounds) - CGRectGetHeight(textRect);
+    } else {
+        textRect.origin.y = CGRectGetMinY(bounds) + (CGRectGetHeight(bounds) - CGRectGetHeight(textRect)) / 2.0;
+    }
+    return textRect;
+}
+
+- (void)drawTextInRect:(CGRect)rect {
+    [super drawTextInRect:[self textRectForBounds:rect limitedToNumberOfLines:self.numberOfLines]];
+}
+
+@end
+
 #pragma mark - Translation glass frame
 
 @interface KGTLiveTranslationFrameView : UIView
 @property (nonatomic, strong) UIVisualEffectView *glassView;
 @property (nonatomic, strong) UILabel *sourceLabel;
-@property (nonatomic, strong) UILabel *translationLabel;
+@property (nonatomic, strong) KGTLiveAlignedLabel *translationLabel;
 @property (nonatomic, strong) UIView *topLeftHandle;
 @property (nonatomic, strong) UIView *bottomRightHandle;
 @property (nonatomic, strong) KGTMoveHandleView *moveHandle;
 @property (nonatomic) BOOL showsEditingChrome;
 - (void)setOCRStatus:(NSString *)status recognizedText:(NSString *)text;
 - (void)setTranslation:(NSString *)text;
+- (void)setTextAlignment:(NSTextAlignment)alignment verticalAlignment:(UIControlContentVerticalAlignment)verticalAlignment;
 - (void)setGlassLevel:(NSUInteger)level;
 @end
 
@@ -199,12 +225,13 @@ static KGTMoveHandleView *KGTCreateMoveHandleView(void) {
         _sourceLabel.numberOfLines = 2;
         _sourceLabel.lineBreakMode = NSLineBreakByTruncatingTail;
 
-        _translationLabel = [[UILabel alloc] initWithFrame:CGRectZero];
+        _translationLabel = [[KGTLiveAlignedLabel alloc] initWithFrame:CGRectZero];
         _translationLabel.translatesAutoresizingMaskIntoConstraints = NO;
         _translationLabel.text = @"Bản dịch sẽ xuất hiện tại đây.";
         _translationLabel.textColor = [UIColor colorWithWhite:1 alpha:0.98];
         _translationLabel.font = [UIFont systemFontOfSize:19 weight:UIFontWeightSemibold];
         _translationLabel.textAlignment = NSTextAlignmentCenter;
+        _translationLabel.verticalAlignment = UIControlContentVerticalAlignmentCenter;
         _translationLabel.numberOfLines = 0;
         _translationLabel.adjustsFontSizeToFitWidth = YES;
         _translationLabel.minimumScaleFactor = 0.48;
@@ -277,6 +304,12 @@ static KGTMoveHandleView *KGTCreateMoveHandleView(void) {
 
 - (void)setTranslation:(NSString *)text {
     self.translationLabel.text = text.length > 0 ? text : @"Chưa có bản dịch.";
+}
+
+- (void)setTextAlignment:(NSTextAlignment)alignment verticalAlignment:(UIControlContentVerticalAlignment)verticalAlignment {
+    self.translationLabel.textAlignment = alignment;
+    self.translationLabel.verticalAlignment = verticalAlignment;
+    [self.translationLabel setNeedsDisplay];
 }
 
 - (void)setGlassLevel:(NSUInteger)level {
@@ -614,6 +647,9 @@ static KGTMoveHandleView *KGTCreateMoveHandleView(void) {
 @property (nonatomic, strong) NSTimer *captureTimer;
 @property (nonatomic) CGRect scanNormalizedRect;
 @property (nonatomic) CGRect translationNormalizedRect;
+@property (nonatomic) NSTextAlignment translationTextAlignment;
+@property (nonatomic) UIControlContentVerticalAlignment translationVerticalAlignment;
+@property (nonatomic) BOOL showsLatestTranslation;
 @property (nonatomic) BOOL locked;
 @property (nonatomic) BOOL scanning;
 @property (nonatomic) BOOL ocrInFlight;
@@ -639,6 +675,10 @@ static KGTMoveHandleView *KGTCreateMoveHandleView(void) {
 @property (nonatomic) NSUInteger ocrCandidateStableCount;
 @property (nonatomic, strong) KGTTouchProbeRecognizer *touchProbe;
 @property (nonatomic, strong) NSMutableArray<NSString *> *probeEntries;
+- (CGRect)validatedTranslationRect:(CGRect)rect;
+- (void)persistTranslationDisplaySettings;
+- (void)presentDisplaySettings;
+- (void)dismissCurrentMenuAndPerform:(dispatch_block_t)action;
 - (void)recordDiagnostic:(NSString *)event;
 - (NSString *)diagnosticSummaryForError:(NSError *)error;
 - (NSString *)diagnosticLogText;
@@ -659,7 +699,23 @@ static KGTMoveHandleView *KGTCreateMoveHandleView(void) {
         _ocrAdapter = [[KGTVisionOCRAdapter alloc] init];
         _translationService = [[KGTTranslationService alloc] init];
         _scanNormalizedRect = CGRectMake(0.12, 0.28, 0.76, 0.18);
-        _translationNormalizedRect = _scanNormalizedRect;
+        _translationNormalizedRect = CGRectMake(0.285, 0.37, 0.43, 0.26);
+        NSUserDefaults *layoutDefaults = NSUserDefaults.standardUserDefaults;
+        CGRect savedTranslationRect = CGRectFromString([layoutDefaults stringForKey:@"com.kyo.gametranslator.translationRect"] ?: @"");
+        if (!CGRectIsEmpty(savedTranslationRect) && savedTranslationRect.origin.x >= 0.0 &&
+            savedTranslationRect.origin.y >= 0.0 && CGRectGetMaxX(savedTranslationRect) <= 1.0 &&
+            CGRectGetMaxY(savedTranslationRect) <= 1.0) {
+            _translationNormalizedRect = savedTranslationRect;
+        }
+        NSInteger savedHorizontalAlignment = [layoutDefaults integerForKey:@"com.kyo.gametranslator.translationHorizontalAlignment"];
+        _translationTextAlignment = savedHorizontalAlignment >= NSTextAlignmentLeft &&
+            savedHorizontalAlignment <= NSTextAlignmentRight ? (NSTextAlignment)savedHorizontalAlignment : NSTextAlignmentCenter;
+        NSInteger savedVerticalAlignment = [layoutDefaults integerForKey:@"com.kyo.gametranslator.translationVerticalAlignment"];
+        _translationVerticalAlignment = savedVerticalAlignment == UIControlContentVerticalAlignmentTop ||
+            savedVerticalAlignment == UIControlContentVerticalAlignmentBottom
+            ? (UIControlContentVerticalAlignment)savedVerticalAlignment : UIControlContentVerticalAlignmentCenter;
+        id showSavedValue = [layoutDefaults objectForKey:@"com.kyo.gametranslator.showsLatestTranslation"];
+        _showsLatestTranslation = showSavedValue ? [layoutDefaults boolForKey:@"com.kyo.gametranslator.showsLatestTranslation"] : YES;
         _lastRecognizedText = @"";
         _pendingText = @"";
         _ocrStatusText = @"Đang khởi tạo bộ quét";
@@ -803,6 +859,8 @@ static KGTMoveHandleView *KGTCreateMoveHandleView(void) {
     KGTLiveTranslationFrameView *translation = [[KGTLiveTranslationFrameView alloc] initWithFrame:CGRectZero];
     [self.rootView addSubview:translation];
     self.translationFrame = translation;
+    self.translationFrame.hidden = !self.showsLatestTranslation;
+    [self.translationFrame setTextAlignment:self.translationTextAlignment verticalAlignment:self.translationVerticalAlignment];
 
     [self installResizeGestureOnHandle:scan.topLeftHandle corner:1];
     [self installResizeGestureOnHandle:scan.bottomRightHandle corner:2];
@@ -943,6 +1001,7 @@ static KGTMoveHandleView *KGTCreateMoveHandleView(void) {
         self.scanNormalizedRect = [self normalizedRectForFrame:frameView.frame];
     } else if (frameView == self.translationFrame) {
         self.translationNormalizedRect = [self normalizedRectForFrame:frameView.frame];
+        if (gesture.state == UIGestureRecognizerStateEnded) [self persistTranslationDisplaySettings];
     }
 }
 
@@ -965,6 +1024,10 @@ static KGTMoveHandleView *KGTCreateMoveHandleView(void) {
     if (gesture.state == UIGestureRecognizerStateBegan) {
         [self recordDiagnostic:frameView == self.scanFrame
             ? @"frame.move.begin region=scan" : @"frame.move.begin region=translation"];
+        return;
+    }
+    if (gesture.state == UIGestureRecognizerStateEnded || gesture.state == UIGestureRecognizerStateCancelled) {
+        if (frameView == self.translationFrame) [self persistTranslationDisplaySettings];
         return;
     }
     if (gesture.state != UIGestureRecognizerStateChanged) return;
@@ -1042,9 +1105,82 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
     [self.rootController presentViewController:navigation animated:YES completion:nil];
 }
 
+- (CGRect)validatedTranslationRect:(CGRect)rect {
+    if (CGRectIsNull(rect) || CGRectIsInfinite(rect) || CGRectIsEmpty(rect)) {
+        return CGRectMake(0.285, 0.37, 0.43, 0.26);
+    }
+    rect.size.width = MIN(1.0, MAX(0.15, rect.size.width));
+    rect.size.height = MIN(1.0, MAX(0.12, rect.size.height));
+    rect.origin.x = MIN(MAX(0.0, rect.origin.x), MAX(0.0, 1.0 - rect.size.width));
+    rect.origin.y = MIN(MAX(0.0, rect.origin.y), MAX(0.0, 1.0 - rect.size.height));
+    return rect;
+}
+
+- (void)persistTranslationDisplaySettings {
+    NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+    [defaults setObject:NSStringFromCGRect(self.translationNormalizedRect)
+                 forKey:@"com.kyo.gametranslator.translationRect"];
+    [defaults setInteger:self.translationTextAlignment
+                  forKey:@"com.kyo.gametranslator.translationHorizontalAlignment"];
+    [defaults setInteger:self.translationVerticalAlignment
+                  forKey:@"com.kyo.gametranslator.translationVerticalAlignment"];
+    [defaults setBool:self.showsLatestTranslation
+               forKey:@"com.kyo.gametranslator.showsLatestTranslation"];
+}
+
+- (void)presentDisplaySettings {
+    if (!self.rootController) return;
+    UIViewController *presented = self.rootController.presentedViewController;
+    if (presented) {
+        [presented dismissViewControllerAnimated:YES completion:^{ [self presentDisplaySettings]; }];
+        return;
+    }
+
+    KGTDisplaySettingsViewController *settings = [[KGTDisplaySettingsViewController alloc] init];
+    settings.currentTranslationNormalizedRect = self.translationNormalizedRect;
+    settings.currentTextAlignment = self.translationTextAlignment;
+    settings.currentVerticalAlignment = self.translationVerticalAlignment;
+    settings.showsLatestTranslation = self.showsLatestTranslation;
+
+    __weak typeof(self) weakSelf = self;
+    settings.applyHandler = ^(CGRect normalizedRect,
+                              NSTextAlignment horizontalAlignment,
+                              UIControlContentVerticalAlignment verticalAlignment,
+                              BOOL showsLatestTranslation) {
+        KGTLiveGameRuntime *strongSelf = weakSelf;
+        if (!strongSelf) return;
+        strongSelf.translationNormalizedRect = [strongSelf validatedTranslationRect:normalizedRect];
+        strongSelf.translationTextAlignment = horizontalAlignment;
+        strongSelf.translationVerticalAlignment = verticalAlignment;
+        strongSelf.showsLatestTranslation = showsLatestTranslation;
+        [strongSelf updateFrameLayout];
+        [strongSelf.translationFrame setTextAlignment:horizontalAlignment verticalAlignment:verticalAlignment];
+        strongSelf.translationFrame.hidden = !showsLatestTranslation;
+        [strongSelf persistTranslationDisplaySettings];
+        [strongSelf recordDiagnostic:@"display.layout.applied"];
+    };
+    settings.openAPIHandler = ^{
+        [weakSelf dismissCurrentMenuAndPerform:^{ [weakSelf openAPIManager]; }];
+    };
+    settings.chooseModeHandler = ^{
+        [weakSelf dismissCurrentMenuAndPerform:^{ [weakSelf showTranslationModePicker]; }];
+    };
+
+    UINavigationController *navigation = [[UINavigationController alloc] initWithRootViewController:settings];
+    navigation.modalPresentationStyle = UIModalPresentationFullScreen;
+    self.rootView.interactiveModalView = navigation.view;
+    [self.rootController presentViewController:navigation animated:YES completion:nil];
+}
+
 - (void)resetRegionFrames {
     self.scanNormalizedRect = CGRectMake(0.12, 0.28, 0.76, 0.18);
-    self.translationNormalizedRect = self.scanNormalizedRect;
+    self.translationNormalizedRect = CGRectMake(0.285, 0.37, 0.43, 0.26);
+    self.translationTextAlignment = NSTextAlignmentCenter;
+    self.translationVerticalAlignment = UIControlContentVerticalAlignmentCenter;
+    self.showsLatestTranslation = YES;
+    [self.translationFrame setTextAlignment:self.translationTextAlignment verticalAlignment:self.translationVerticalAlignment];
+    self.translationFrame.hidden = NO;
+    [self persistTranslationDisplaySettings];
     [self updateFrameLayout];
 }
 
@@ -1082,6 +1218,9 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
 
     __weak typeof(self) weakSelf = self;
     self.menuController = menu;
+    menu.openDisplaySettingsHandler = ^{
+        [weakSelf dismissCurrentMenuAndPerform:^{ [weakSelf presentDisplaySettings]; }];
+    };
     menu.openAPIHandler = ^{ [weakSelf openAPIManager]; };
     menu.openAIContextHandler = ^{ [weakSelf presentAIContextEditor]; };
     menu.diagnosticsTextHandler = ^NSString * _Nullable {

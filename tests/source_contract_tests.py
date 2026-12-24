@@ -693,6 +693,7 @@ class DedicatedGameMenuTests(unittest.TestCase):
 
     def test_menu_actions_dismiss_before_runtime_work(self):
         self.assertIn("dismissCurrentMenuAndPerform:", self.runtime)
+        self.assertIn("openDisplaySettingsHandler", self.menu_h)
         self.assertIn("openAPIHandler", self.menu_h)
         self.assertIn("openAIContextHandler", self.menu_h)
         self.assertIn("toggleScanningHandler", self.menu_h)
@@ -703,6 +704,37 @@ class DedicatedGameMenuTests(unittest.TestCase):
         self.assertIn("[self refreshMenuDiagnostics]", self.runtime)
         self.assertIn("self.ocrStatusLabel.text = self.ocrStatusText", self.menu_m)
 
+
+
+class DisplaySettingsContractTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.display = source("src/UI/KGTDisplaySettingsViewController.m")
+        cls.display_header = source("src/UI/KGTDisplaySettingsViewController.h")
+        cls.runtime = source("src/Runtime/KGTLiveGameRuntime.m")
+        cls.makefile = source("Makefile")
+
+    def test_display_settings_screen_is_compiled_and_reachable(self):
+        self.assertIn("src/UI/KGTDisplaySettingsViewController.m", self.makefile)
+        self.assertIn("KGTDisplaySettingsViewController.h", self.runtime)
+        self.assertIn("openDisplaySettingsHandler", self.runtime)
+
+    def test_preview_and_position_presets_exist(self):
+        for label in ("Xem trước vị trí bản dịch", "Góc trên trái",
+                      "Góc dưới phải", "Chính giữa", "Tùy chỉnh"):
+            with self.subTest(label=label):
+                self.assertIn(label, self.display)
+
+    def test_horizontal_and_vertical_alignment_are_applied(self):
+        self.assertIn("NSTextAlignment", self.display_header)
+        self.assertIn("UIControlContentVerticalAlignment", self.display_header)
+        self.assertIn("setTextAlignment:horizontalAlignment verticalAlignment:verticalAlignment", self.runtime)
+
+    def test_display_preferences_are_persisted(self):
+        for key in ("translationRect", "translationHorizontalAlignment",
+                    "translationVerticalAlignment", "showsLatestTranslation"):
+            with self.subTest(key=key):
+                self.assertIn(key, self.runtime)
 
 
 class OfflineTranslationContractTests(unittest.TestCase):

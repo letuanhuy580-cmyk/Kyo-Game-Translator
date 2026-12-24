@@ -12,6 +12,7 @@ NS_ASSUME_NONNULL_BEGIN
 @property (nonatomic, copy) NSString *translationErrorText;
 @property (nonatomic, copy) NSString *translationModeText;
 
+@property (nonatomic, copy, nullable) dispatch_block_t openDisplaySettingsHandler;
 @property (nonatomic, copy, nullable) dispatch_block_t openAPIHandler;
 @property (nonatomic, copy, nullable) dispatch_block_t openAIContextHandler;
 @property (nonatomic, copy, nullable) dispatch_block_t toggleScanningHandler;
