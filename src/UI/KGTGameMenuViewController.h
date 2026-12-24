@@ -11,6 +11,8 @@ NS_ASSUME_NONNULL_BEGIN
 @property (nonatomic, copy) NSString *translatedText;
 @property (nonatomic, copy) NSString *translationErrorText;
 @property (nonatomic, copy) NSString *translationModeText;
+@property (nonatomic) NSInteger translationPlacement; // 0 top-left, 1 top-right, 2 center
+@property (nonatomic) NSInteger translationAlignment; // 0 left, 1 center, 2 right
 
 @property (nonatomic, copy, nullable) dispatch_block_t openAPIHandler;
 @property (nonatomic, copy, nullable) dispatch_block_t openAIContextHandler;
@@ -19,6 +21,7 @@ NS_ASSUME_NONNULL_BEGIN
 @property (nonatomic, copy, nullable) dispatch_block_t resetFramesHandler;
 @property (nonatomic, copy, nullable) dispatch_block_t chooseModeHandler;
 @property (nonatomic, copy, nullable) NSString * _Nullable (^diagnosticsTextHandler)(void);
+@property (nonatomic, copy, nullable) void (^translationLayoutChangedHandler)(NSInteger placement, NSInteger alignment);
 
 - (void)updateLiveStateWithScanState:(NSString *)scanState
                               ocrStatus:(NSString *)ocrStatus

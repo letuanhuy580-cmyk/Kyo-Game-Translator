@@ -10,6 +10,11 @@
 @property (nonatomic, strong) UILabel *modeLabel;
 @property (nonatomic, strong) UIButton *scanToggleButton;
 @property (nonatomic, strong) UILabel *scanToggleTitleLabel;
+@property (nonatomic, strong) UISegmentedControl *translationPlacementControl;
+@property (nonatomic, strong) UISegmentedControl *translationAlignmentControl;
+@property (nonatomic, strong) UIView *translationPreviewCanvas;
+@property (nonatomic, strong) UIView *translationPreviewBubble;
+@property (nonatomic, strong) UILabel *translationPreviewLabel;
 @end
 
 @implementation KGTGameMenuViewController
@@ -29,6 +34,8 @@
         _translatedText = [translatedText copy] ?: @"Chưa có bản dịch.";
         _translationErrorText = [translationErrorText copy] ?: @"";
         _translationModeText = [translationMode copy] ?: @"Dịch nhanh";
+        _translationPlacement = 2;
+        _translationAlignment = 1;
         _isScanning = isScanning;
     }
     return self;
@@ -124,6 +131,7 @@
         [translationStack.bottomAnchor constraintEqualToAnchor:translationCard.bottomAnchor constant:-14]
     ]];
     [content addArrangedSubview:translationCard];
+    [content addArrangedSubview:[self translationLayoutCard]];
 
     UILabel *actionsTitle = [self labelWithText:@"ĐIỀU KHIỂN" size:11 weight:UIFontWeightBold color:[UIColor colorWithWhite:1 alpha:0.6]];
     [content addArrangedSubview:actionsTitle];
@@ -150,6 +158,119 @@
     ]];
 }
 
+- (void)viewDidLayoutSubviews {
+    [super viewDidLayoutSubviews];
+    [self updateTranslationPreviewLayout];
+}
+
+- (UIView *)translationLayoutCard {
+    UIView *layoutCard = [self card];
+    UIStackView *stack = [[UIStackView alloc] initWithFrame:CGRectZero];
+    stack.translatesAutoresizingMaskIntoConstraints = NO;
+    stack.axis = UILayoutConstraintAxisVertical;
+    stack.spacing = 9.0;
+    [layoutCard addSubview:stack];
+
+    UILabel *title = [self labelWithText:@"BỐ TRÍ BẢN DỊCH" size:11 weight:UIFontWeightBold
+                                    color:[UIColor colorWithRed:0.48 green:0.9 blue:0.7 alpha:1]];
+    UILabel *placementTitle = [self labelWithText:@"Vị trí khung dịch" size:13 weight:UIFontWeightSemibold color:UIColor.whiteColor];
+    self.translationPlacementControl = [[UISegmentedControl alloc]
+        initWithItems:@[@"Trái trên", @"Phải trên", @"Giữa"]];
+    self.translationPlacementControl.selectedSegmentIndex = MIN(2, MAX(0, self.translationPlacement));
+    self.translationPlacementControl.selectedSegmentTintColor = [UIColor colorWithRed:0.12 green:0.52 blue:0.42 alpha:1];
+    [self.translationPlacementControl addTarget:self action:@selector(translationPlacementChanged:)
+                                forControlEvents:UIControlEventValueChanged];
+
+    UILabel *alignmentTitle = [self labelWithText:@"Căn chữ trong khung" size:13 weight:UIFontWeightSemibold color:UIColor.whiteColor];
+    self.translationAlignmentControl = [[UISegmentedControl alloc]
+        initWithItems:@[@"Trái", @"Giữa", @"Phải"]];
+    self.translationAlignmentControl.selectedSegmentIndex = MIN(2, MAX(0, self.translationAlignment));
+    self.translationAlignmentControl.selectedSegmentTintColor = [UIColor colorWithRed:0.12 green:0.52 blue:0.42 alpha:1];
+    [self.translationAlignmentControl addTarget:self action:@selector(translationAlignmentChanged:)
+                                forControlEvents:UIControlEventValueChanged];
+
+    UILabel *previewTitle = [self labelWithText:@"XEM TRƯỚC TRÊN MÀN HÌNH GAME" size:10 weight:UIFontWeightBold
+                                            color:[UIColor colorWithWhite:1 alpha:0.62]];
+    self.translationPreviewCanvas = [[UIView alloc] initWithFrame:CGRectZero];
+    self.translationPreviewCanvas.translatesAutoresizingMaskIntoConstraints = NO;
+    self.translationPreviewCanvas.backgroundColor = [UIColor colorWithRed:0.035 green:0.075 blue:0.09 alpha:1];
+    self.translationPreviewCanvas.layer.cornerRadius = 10.0;
+    self.translationPreviewCanvas.layer.borderWidth = 1.0;
+    self.translationPreviewCanvas.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.13].CGColor;
+    self.translationPreviewCanvas.clipsToBounds = YES;
+
+    self.translationPreviewBubble = [[UIView alloc] initWithFrame:CGRectZero];
+    self.translationPreviewBubble.backgroundColor = [UIColor colorWithRed:0.08 green:0.28 blue:0.31 alpha:0.96];
+    self.translationPreviewBubble.layer.cornerRadius = 8.0;
+    self.translationPreviewBubble.layer.borderWidth = 1.0;
+    self.translationPreviewBubble.layer.borderColor = [UIColor colorWithRed:0.42 green:1.0 blue:0.72 alpha:0.45].CGColor;
+    [self.translationPreviewCanvas addSubview:self.translationPreviewBubble];
+
+    self.translationPreviewLabel = [[UILabel alloc] initWithFrame:CGRectZero];
+    self.translationPreviewLabel.text = @"Bản dịch mẫu sẽ hiển thị tại đây.";
+    self.translationPreviewLabel.textColor = UIColor.whiteColor;
+    self.translationPreviewLabel.font = [UIFont systemFontOfSize:11 weight:UIFontWeightSemibold];
+    self.translationPreviewLabel.numberOfLines = 2;
+    self.translationPreviewLabel.lineBreakMode = NSLineBreakByWordWrapping;
+    [self.translationPreviewBubble addSubview:self.translationPreviewLabel];
+
+    [stack addArrangedSubview:title];
+    [stack addArrangedSubview:placementTitle];
+    [stack addArrangedSubview:self.translationPlacementControl];
+    [stack addArrangedSubview:alignmentTitle];
+    [stack addArrangedSubview:self.translationAlignmentControl];
+    [stack addArrangedSubview:previewTitle];
+    [stack addArrangedSubview:self.translationPreviewCanvas];
+    [NSLayoutConstraint activateConstraints:@[
+        [stack.leadingAnchor constraintEqualToAnchor:layoutCard.leadingAnchor constant:14.0],
+        [stack.trailingAnchor constraintEqualToAnchor:layoutCard.trailingAnchor constant:-14.0],
+        [stack.topAnchor constraintEqualToAnchor:layoutCard.topAnchor constant:14.0],
+        [stack.bottomAnchor constraintEqualToAnchor:layoutCard.bottomAnchor constant:-14.0],
+        [self.translationPreviewCanvas.heightAnchor constraintEqualToConstant:116.0]
+    ]];
+    [self updateTranslationPreviewLayout];
+    return layoutCard;
+}
+
+- (void)updateTranslationPreviewLayout {
+    if (!self.translationPreviewCanvas || !self.translationPreviewBubble || !self.translationPreviewLabel) return;
+    CGRect area = CGRectInset(self.translationPreviewCanvas.bounds, 8.0, 8.0);
+    if (area.size.width <= 0.0 || area.size.height <= 0.0) return;
+
+    CGFloat bubbleWidth = MIN(205.0, area.size.width * 0.64);
+    CGFloat bubbleHeight = MIN(58.0, area.size.height - 2.0);
+    CGFloat x = area.origin.x;
+    CGFloat y = area.origin.y;
+    NSInteger placement = self.translationPlacementControl.selectedSegmentIndex;
+    if (placement == 1) {
+        x = CGRectGetMaxX(area) - bubbleWidth;
+    } else if (placement == 2) {
+        x = CGRectGetMidX(area) - bubbleWidth * 0.5;
+        y = CGRectGetMidY(area) - bubbleHeight * 0.5;
+    }
+    self.translationPreviewBubble.frame = CGRectMake(x, y, bubbleWidth, bubbleHeight);
+    self.translationPreviewLabel.frame = CGRectInset(self.translationPreviewBubble.bounds, 8.0, 6.0);
+    NSInteger alignment = self.translationAlignmentControl.selectedSegmentIndex;
+    self.translationPreviewLabel.textAlignment = alignment == 0 ? NSTextAlignmentLeft
+        : (alignment == 2 ? NSTextAlignmentRight : NSTextAlignmentCenter);
+}
+
+- (void)translationPlacementChanged:(UISegmentedControl *)control {
+    self.translationPlacement = control.selectedSegmentIndex;
+    [self updateTranslationPreviewLayout];
+    if (self.translationLayoutChangedHandler) {
+        self.translationLayoutChangedHandler(self.translationPlacement, self.translationAlignmentControl.selectedSegmentIndex);
+    }
+}
+
+- (void)translationAlignmentChanged:(UISegmentedControl *)control {
+    self.translationAlignment = control.selectedSegmentIndex;
+    [self updateTranslationPreviewLayout];
+    if (self.translationLayoutChangedHandler) {
+        self.translationLayoutChangedHandler(self.translationPlacementControl.selectedSegmentIndex, self.translationAlignment);
+    }
+}
+
 - (void)updateLiveStateWithScanState:(NSString *)scanState
                               ocrStatus:(NSString *)ocrStatus
                          recognizedText:(NSString *)recognizedText
@@ -173,6 +294,10 @@
     self.errorLabel.hidden = self.translationErrorText.length == 0;
     self.modeLabel.text = [NSString stringWithFormat:@"Chế độ dịch: %@", self.translationModeText];
     self.scanToggleTitleLabel.text = self.isScanning ? @"Tạm dừng quét" : @"Tiếp tục quét";
+    self.translationPreviewLabel.text = self.translatedText.length > 0 &&
+        ![self.translatedText isEqualToString:@"Chưa có bản dịch."]
+        ? self.translatedText : @"Bản dịch mẫu sẽ hiển thị tại đây.";
+    [self updateTranslationPreviewLayout];
 }
 
 - (UILabel *)labelWithText:(NSString *)text size:(CGFloat)size weight:(UIFontWeight)weight color:(UIColor *)color {

@@ -9,6 +9,9 @@
 #import "../UI/KGTContextPromptViewController.h"
 #import "../UI/KGTGameMenuViewController.h"
 
+static NSString * const KGTTranslationPlacementDefaultsKey = @"KGTLiveTranslationPlacement";
+static NSString * const KGTTranslationAlignmentDefaultsKey = @"KGTLiveTranslationAlignment";
+
 #pragma mark - Editable region frames
 
 @interface KGTResizeHandleView : UIView
@@ -166,6 +169,7 @@ static KGTMoveHandleView *KGTCreateMoveHandleView(void) {
 @property (nonatomic) BOOL showsEditingChrome;
 - (void)setOCRStatus:(NSString *)status recognizedText:(NSString *)text;
 - (void)setTranslation:(NSString *)text;
+- (void)setTranslationTextAlignment:(NSTextAlignment)alignment;
 - (void)setGlassLevel:(NSUInteger)level;
 @end
 
@@ -270,6 +274,10 @@ static KGTMoveHandleView *KGTCreateMoveHandleView(void) {
 
 - (void)setTranslation:(NSString *)text {
     self.translationLabel.text = text.length > 0 ? text : @"Chưa có bản dịch.";
+}
+
+- (void)setTranslationTextAlignment:(NSTextAlignment)alignment {
+    self.translationLabel.textAlignment = alignment;
 }
 
 - (void)setGlassLevel:(NSUInteger)level {
@@ -612,6 +620,8 @@ static KGTMoveHandleView *KGTCreateMoveHandleView(void) {
 @property (nonatomic) BOOL ocrInFlight;
 @property (nonatomic) BOOL translationInFlight;
 @property (nonatomic) NSUInteger glassLevel;
+@property (nonatomic) NSInteger translationPlacement;
+@property (nonatomic) NSInteger translationAlignment;
 @property (nonatomic, copy) NSString *lastRecognizedText;
 @property (nonatomic, copy) NSString *pendingText;
 @property (nonatomic, copy) NSString *ocrStatusText;
@@ -625,6 +635,9 @@ static KGTMoveHandleView *KGTCreateMoveHandleView(void) {
 @property (nonatomic, strong) NSMutableArray<NSString *> *probeEntries;
 - (void)recordDiagnostic:(NSString *)event;
 - (NSString *)diagnosticLogText;
+- (void)applyTranslationPlacement;
+- (NSTextAlignment)textAlignmentForOption:(NSInteger)option;
+- (void)applyTranslationLayoutPlacement:(NSInteger)placement alignment:(NSInteger)alignment;
 @end
 
 @implementation KGTLiveGameRuntime
@@ -649,6 +662,11 @@ static KGTMoveHandleView *KGTCreateMoveHandleView(void) {
         _lastTranslationText = @"";
         _lastTranslationError = @"";
         _translationMode = KGTTranslationModeQuick;
+        NSUserDefaults *layoutDefaults = NSUserDefaults.standardUserDefaults;
+        NSNumber *savedPlacement = [layoutDefaults objectForKey:KGTTranslationPlacementDefaultsKey];
+        NSNumber *savedAlignment = [layoutDefaults objectForKey:KGTTranslationAlignmentDefaultsKey];
+        _translationPlacement = savedPlacement ? MIN(2, MAX(0, savedPlacement.integerValue)) : 2;
+        _translationAlignment = savedAlignment ? MIN(2, MAX(0, savedAlignment.integerValue)) : 1;
         _diagnosticEntries = [NSMutableArray array];
         _probeEntries = [NSMutableArray array];
         _scanning = YES;
@@ -717,6 +735,7 @@ static KGTMoveHandleView *KGTCreateMoveHandleView(void) {
 
     [self buildOverlay];
     [self updateFrameLayout];
+    [self applyTranslationPlacement];
     [self setLocked:NO];
     [self installTouchProbeOnWindow:hostWindow];
     [self recordDiagnostic:@"overlay.attach.success routing=same-window pointInside=interactive-only probe=window-passive"];
@@ -776,6 +795,7 @@ static KGTMoveHandleView *KGTCreateMoveHandleView(void) {
     KGTLiveTranslationFrameView *translation = [[KGTLiveTranslationFrameView alloc] initWithFrame:CGRectZero];
     [self.rootView addSubview:translation];
     self.translationFrame = translation;
+    [self.translationFrame setTranslationTextAlignment:[self textAlignmentForOption:self.translationAlignment]];
 
     [self installResizeGestureOnHandle:scan.topLeftHandle corner:1];
     [self installResizeGestureOnHandle:scan.bottomRightHandle corner:2];
@@ -860,6 +880,53 @@ static KGTMoveHandleView *KGTCreateMoveHandleView(void) {
     self.unlockBubble.frame = CGRectMake(12.0,
                                          MAX(12.0, bounds.size.height - self.rootView.safeAreaInsets.bottom - 58.0),
                                          58.0, 38.0);
+}
+
+- (void)applyTranslationPlacement {
+    CGRect bounds = self.rootView.bounds;
+    if (bounds.size.width <= 0.0 || bounds.size.height <= 0.0) return;
+
+    CGRect rect = self.translationNormalizedRect;
+    CGFloat marginX = MAX(10.0, bounds.size.width * 0.035);
+    CGFloat marginY = MAX(10.0, bounds.size.height * 0.04);
+    if (self.translationPlacement == 0) {
+        rect.origin.x = marginX / bounds.size.width;
+        rect.origin.y = marginY / bounds.size.height;
+    } else if (self.translationPlacement == 1) {
+        rect.origin.x = 1.0 - (marginX / bounds.size.width) - rect.size.width;
+        rect.origin.y = marginY / bounds.size.height;
+    } else {
+        rect.origin.x = (1.0 - rect.size.width) * 0.5;
+        rect.origin.y = (1.0 - rect.size.height) * 0.5;
+    }
+    rect.origin.x = MIN(MAX(0.0, rect.origin.x), MAX(0.0, 1.0 - rect.size.width));
+    rect.origin.y = MIN(MAX(0.0, rect.origin.y), MAX(0.0, 1.0 - rect.size.height));
+    self.translationNormalizedRect = rect;
+    [self updateFrameLayout];
+}
+
+- (NSTextAlignment)textAlignmentForOption:(NSInteger)option {
+    if (option == 0) return NSTextAlignmentLeft;
+    if (option == 2) return NSTextAlignmentRight;
+    return NSTextAlignmentCenter;
+}
+
+- (void)applyTranslationLayoutPlacement:(NSInteger)placement alignment:(NSInteger)alignment {
+    if (!NSThread.isMainThread) {
+        __weak typeof(self) weakSelf = self;
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [weakSelf applyTranslationLayoutPlacement:placement alignment:alignment];
+        });
+        return;
+    }
+    self.translationPlacement = MIN(2, MAX(0, placement));
+    self.translationAlignment = MIN(2, MAX(0, alignment));
+    [NSUserDefaults.standardUserDefaults setInteger:self.translationPlacement forKey:KGTTranslationPlacementDefaultsKey];
+    [NSUserDefaults.standardUserDefaults setInteger:self.translationAlignment forKey:KGTTranslationAlignmentDefaultsKey];
+    [self.translationFrame setTranslationTextAlignment:[self textAlignmentForOption:self.translationAlignment]];
+    [self applyTranslationPlacement];
+    [self recordDiagnostic:[NSString stringWithFormat:@"translation.layout placement=%ld alignment=%ld",
+        (long)self.translationPlacement, (long)self.translationAlignment]];
 }
 
 - (CGRect)normalizedRectForFrame:(CGRect)frame {
@@ -1052,6 +1119,8 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
         translationErrorText:self.lastTranslationError ?: @""
         translationMode:modeName
         isScanning:self.scanning];
+    menu.translationPlacement = self.translationPlacement;
+    menu.translationAlignment = self.translationAlignment;
 
     __weak typeof(self) weakSelf = self;
     self.menuController = menu;
@@ -1068,6 +1137,9 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
     };
     menu.resetFramesHandler = ^{
         [weakSelf dismissCurrentMenuAndPerform:^{ [weakSelf resetRegionFrames]; }];
+    };
+    menu.translationLayoutChangedHandler = ^(NSInteger placement, NSInteger alignment) {
+        [weakSelf applyTranslationLayoutPlacement:placement alignment:alignment];
     };
     menu.chooseModeHandler = ^{
         [weakSelf dismissCurrentMenuAndPerform:^{ [weakSelf showTranslationModePicker]; }];
@@ -1171,21 +1243,33 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
     CGFloat scale = host.screen.scale > 0 ? host.screen.scale : UIScreen.mainScreen.scale;
     UIGraphicsBeginImageContextWithOptions(host.bounds.size, NO, scale);
 
-    BOOL wasOverlayHidden = self.rootView.hidden;
+    UIView *overlayView = self.rootController.viewIfLoaded ?: self.rootView;
+    UIView *overlaySuperview = overlayView.superview;
+    NSUInteger overlayIndex = overlaySuperview
+        ? [overlaySuperview.subviews indexOfObjectIdenticalTo:overlayView] : NSNotFound;
+    CGRect originalOverlayFrame = overlayView.frame;
+    BOOL originalOverlayHidden = overlayView.hidden;
     BOOL rendered = NO;
     UIImage *image = nil;
 
-    // Render without Kyo's own UI, but keep the temporary hidden state inside a
-    // single uncommitted Core Animation transaction. Restore visibility before
-    // committing so the display never presents an intermediate hidden frame.
+    // Remove Kyo's whole in-window overlay from the model hierarchy while the
+    // game frame is drawn. Unlike toggling hidden inside an uncommitted layer
+    // transaction, this guarantees drawViewHierarchy cannot include Kyo's
+    // scan frame, handles, toolbar or translated text. Reinsert it before the
+    // transaction commits so no intermediate removal is presented on screen.
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
     @try {
-        self.rootView.hidden = YES;
+        if (overlaySuperview && overlayIndex != NSNotFound) [overlayView removeFromSuperview];
         rendered = [host drawViewHierarchyInRect:host.bounds afterScreenUpdates:YES];
         image = rendered ? UIGraphicsGetImageFromCurrentImageContext() : nil;
     } @finally {
-        self.rootView.hidden = wasOverlayHidden;
+        if (overlaySuperview && overlayIndex != NSNotFound && !overlayView.superview) {
+            NSUInteger safeIndex = MIN(overlayIndex, overlaySuperview.subviews.count);
+            [overlaySuperview insertSubview:overlayView atIndex:safeIndex];
+            overlayView.frame = originalOverlayFrame;
+            overlayView.hidden = originalOverlayHidden;
+        }
         [CATransaction commit];
         UIGraphicsEndImageContext();
     }
@@ -1222,6 +1306,12 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
 - (void)captureAndRecognize {
     if (!self.scanning || self.ocrInFlight || !self.hostWindow ||
         UIApplication.sharedApplication.applicationState != UIApplicationStateActive) return;
+    // The menu/API sheets belong to Kyo, not to the game scene. Do not OCR
+    // while one is presented; normal game capture resumes after it is closed.
+    if (self.rootController.presentedViewController) {
+        [self recordDiagnostic:@"ocr.capture.skipped reason=kyo_menu_visible"];
+        return;
+    }
     [self updateOCRStatus:@"Đang quét vùng đã chọn…"];
 
     // Snapshot the original game scene, excluding Kyo's in-window overlay.
