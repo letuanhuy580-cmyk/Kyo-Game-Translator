@@ -769,6 +769,11 @@ class DisplaySettingsContractTests(unittest.TestCase):
                 self.assertIn(key, self.runtime)
 
 
+    def test_display_screen_avoids_strict_compiler_warnings(self):
+        self.assertNotIn("titleEdgeInsets", self.display)
+        self.assertEqual(self.display.count("for (NSUInteger i = 0; i <"), 4)
+        self.assertEqual(self.display.count("(void)stop;"), 3)
+
 class OfflineTranslationContractTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

@@ -247,7 +247,6 @@
     button.titleLabel.font = [UIFont systemFontOfSize:12.0 weight:UIFontWeightSemibold];
     button.titleLabel.numberOfLines = 2;
     button.titleLabel.lineBreakMode = NSLineBreakByWordWrapping;
-    button.titleEdgeInsets = UIEdgeInsetsMake(0.0, 7.0, 0.0, 5.0);
     button.layer.cornerRadius = 10.0;
     button.backgroundColor = selected
         ? [UIColor colorWithRed:0.30 green:0.34 blue:0.95 alpha:0.95]
@@ -426,8 +425,8 @@
 
     NSArray<NSString *> *titles = @[@"↖\nGóc trên trái", @"↘\nGóc dưới phải", @"◎\nChính giữa", @"⤢\nTùy chỉnh\n(kéo thả)"];
     NSMutableArray<UIButton *> *made = [NSMutableArray array];
-    for (NSInteger i = 0; i < titles.count; i++) {
-        UIButton *button = [self placementButton:titles[i] index:i];
+    for (NSUInteger i = 0; i < titles.count; i++) {
+        UIButton *button = [self placementButton:titles[i] index:(NSInteger)i];
         [made addObject:button];
         [buttons addArrangedSubview:button];
         [button.widthAnchor constraintEqualToConstant:112.0].active = YES;
@@ -489,6 +488,7 @@
 
 - (void)updatePlacementSelection {
     [self.placementButtons enumerateObjectsUsingBlock:^(UIButton *button, NSUInteger idx, BOOL *stop) {
+        (void)stop;
         BOOL selected = (NSInteger)idx == self.selectedPlacement;
         button.backgroundColor = selected
             ? [UIColor colorWithRed:0.18 green:0.37 blue:0.92 alpha:0.35]
@@ -530,8 +530,8 @@
     verticalRow.axis = UILayoutConstraintAxisHorizontal;
     verticalRow.spacing = 7.0;
     verticalRow.distribution = UIStackViewDistributionFillEqually;
-    for (NSInteger i = 0; i < verticalNames.count; i++) {
-        UIButton *button = [self alignmentButton:verticalNames[i] tag:i];
+    for (NSUInteger i = 0; i < verticalNames.count; i++) {
+        UIButton *button = [self alignmentButton:verticalNames[i] tag:(NSInteger)i];
         [button addTarget:self action:@selector(selectVerticalAlignment:) forControlEvents:UIControlEventTouchUpInside];
         [verticalMade addObject:button];
         [verticalRow addArrangedSubview:button];
@@ -550,8 +550,8 @@
     horizontalRow.axis = UILayoutConstraintAxisHorizontal;
     horizontalRow.spacing = 7.0;
     horizontalRow.distribution = UIStackViewDistributionFillEqually;
-    for (NSInteger i = 0; i < horizontalNames.count; i++) {
-        UIButton *button = [self alignmentButton:horizontalNames[i] tag:i];
+    for (NSUInteger i = 0; i < horizontalNames.count; i++) {
+        UIButton *button = [self alignmentButton:horizontalNames[i] tag:(NSInteger)i];
         [button addTarget:self action:@selector(selectHorizontalAlignment:) forControlEvents:UIControlEventTouchUpInside];
         [horizontalMade addObject:button];
         [horizontalRow addArrangedSubview:button];
@@ -606,9 +606,11 @@
         ? 0 : (self.currentTextAlignment == NSTextAlignmentRight ? 2 : 1);
 
     [self.verticalButtons enumerateObjectsUsingBlock:^(UIButton *button, NSUInteger idx, BOOL *stop) {
+        (void)stop;
         [self styleAlignmentButton:button selected:(NSInteger)idx == vertical];
     }];
     [self.horizontalButtons enumerateObjectsUsingBlock:^(UIButton *button, NSUInteger idx, BOOL *stop) {
+        (void)stop;
         [self styleAlignmentButton:button selected:(NSInteger)idx == horizontal];
     }];
 }
@@ -712,10 +714,10 @@
     NSArray<NSValue *> *presets = @[[NSValue valueWithCGRect:topLeft],
                                     [NSValue valueWithCGRect:bottomRight],
                                     [NSValue valueWithCGRect:center]];
-    for (NSInteger i = 0; i < presets.count; i++) {
+    for (NSUInteger i = 0; i < presets.count; i++) {
         CGRect candidate = presets[i].CGRectValue;
         if (fabs(candidate.origin.x - rect.origin.x) < 0.06 &&
-            fabs(candidate.origin.y - rect.origin.y) < 0.06) return i;
+            fabs(candidate.origin.y - rect.origin.y) < 0.06) return (NSInteger)i;
     }
     return 3;
 }
