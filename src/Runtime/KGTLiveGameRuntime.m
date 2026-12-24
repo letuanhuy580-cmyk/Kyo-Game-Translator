@@ -1170,15 +1170,26 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
 
     CGFloat scale = host.screen.scale > 0 ? host.screen.scale : UIScreen.mainScreen.scale;
     UIGraphicsBeginImageContextWithOptions(host.bounds.size, NO, scale);
-    // The overlay now lives in the game hierarchy, so hide it briefly during
-    // capture to prevent OCR from reading its own panel and toolbar text.
+
     BOOL wasOverlayHidden = self.rootView.hidden;
-    self.rootView.hidden = YES;
-    BOOL rendered = [host drawViewHierarchyInRect:host.bounds afterScreenUpdates:YES];
-    UIImage *image = rendered ? UIGraphicsGetImageFromCurrentImageContext() : nil;
-    self.rootView.hidden = wasOverlayHidden;
-    UIGraphicsEndImageContext();
-    return image;
+    BOOL rendered = NO;
+    UIImage *image = nil;
+
+    // Render without Kyo's own UI, but keep the temporary hidden state inside a
+    // single uncommitted Core Animation transaction. Restore visibility before
+    // committing so the display never presents an intermediate hidden frame.
+    [CATransaction begin];
+    [CATransaction setDisableActions:YES];
+    @try {
+        self.rootView.hidden = YES;
+        rendered = [host drawViewHierarchyInRect:host.bounds afterScreenUpdates:YES];
+        image = rendered ? UIGraphicsGetImageFromCurrentImageContext() : nil;
+    } @finally {
+        self.rootView.hidden = wasOverlayHidden;
+        [CATransaction commit];
+        UIGraphicsEndImageContext();
+    }
+    return rendered ? image : nil;
 }
 
 - (UIImage *)cropImage:(UIImage *)image toHostRect:(CGRect)hostRect {

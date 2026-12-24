@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - dev/nonjb-injected-dylib
+      - dev/build56-flicker-fix
 
 permissions:
   contents: read

@@ -405,8 +405,20 @@ class LiveGameRuntimeTests(unittest.TestCase):
         self.assertIn("[host drawViewHierarchyInRect:host.bounds afterScreenUpdates:YES]", self.runtime)
         self.assertIn("cropImage:snapshot toHostRect:sourceRect", self.runtime)
         self.assertIn("recognizeTextInImage:crop", self.runtime)
-        self.assertIn("hide it briefly during", self.runtime)
-        self.assertIn("self.rootView.hidden = YES", self.runtime)
+        snapshot = self.runtime.split("- (UIImage *)snapshotOfHostWindow", 1)[1].split("- (UIImage *)cropImage:", 1)[0]
+        self.assertIn("self.rootView.hidden = YES", snapshot)
+        self.assertIn("self.rootView.hidden = wasOverlayHidden", snapshot)
+        self.assertIn("[CATransaction begin]", snapshot)
+        self.assertIn("[CATransaction setDisableActions:YES]", snapshot)
+        self.assertIn("@finally", snapshot)
+
+    def test_snapshot_restores_overlay_before_transaction_commits(self):
+        snapshot = self.runtime.split("- (UIImage *)snapshotOfHostWindow", 1)[1].split("- (UIImage *)cropImage:", 1)[0]
+        hide_index = snapshot.index("self.rootView.hidden = YES")
+        restore_index = snapshot.index("self.rootView.hidden = wasOverlayHidden")
+        commit_index = snapshot.index("[CATransaction commit]")
+        self.assertLess(hide_index, restore_index)
+        self.assertLess(restore_index, commit_index)
 
     def test_translation_runs_only_when_recognized_text_changes(self):
         self.assertIn("isEqualToString:strongSelf.lastRecognizedText", self.runtime)
