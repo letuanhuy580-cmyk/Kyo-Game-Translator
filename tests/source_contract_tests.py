@@ -147,7 +147,7 @@ class OCRContractTests(unittest.TestCase):
 
     def test_uses_vision_text_recognition(self):
         self.assertIn("VNRecognizeTextRequest", self.ocr)
-        self.assertIn("VNRequestTextRecognitionLevelAccurate", self.ocr)
+        self.assertIn("VNRequestTextRecognitionLevelFast", self.ocr)
         self.assertIn("@available(iOS 15.0, *)", self.ocr)
         self.assertIn("VNRecognizedTextObservation", self.ocr)
         self.assertIn("VNImageRequestHandler", self.ocr)
@@ -401,9 +401,10 @@ class LiveGameRuntimeTests(unittest.TestCase):
         self.assertIn("CGRectMake(1, 1, 30, 30)", self.runtime)
         self.assertIn("bottomRightHandle.frame = CGRectMake(MAX(0, self.bounds.size.width - 31)", self.runtime)
 
-    def test_capture_uses_original_host_window_and_crops_scan_region(self):
+    def test_capture_uses_original_host_window_and_crops_both_selected_regions(self):
         self.assertIn("[host drawViewHierarchyInRect:host.bounds afterScreenUpdates:YES]", self.runtime)
-        self.assertIn("cropImage:snapshot toHostRect:sourceRect", self.runtime)
+        self.assertIn("cropImage:snapshot toHostRect:value.CGRectValue", self.runtime)
+        self.assertIn("ocrInputImageFromSnapshot:snapshot", self.runtime)
         self.assertIn("recognizeTextInImage:crop", self.runtime)
         snapshot = self.runtime.split("- (UIImage *)snapshotOfHostWindow", 1)[1].split("- (UIImage *)cropImage:", 1)[0]
         self.assertIn("BOOL wasOverlayHidden = self.rootView.hidden", snapshot)
