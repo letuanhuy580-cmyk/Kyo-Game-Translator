@@ -406,19 +406,19 @@ class LiveGameRuntimeTests(unittest.TestCase):
         self.assertIn("cropImage:snapshot toHostRect:sourceRect", self.runtime)
         self.assertIn("recognizeTextInImage:crop", self.runtime)
         snapshot = self.runtime.split("- (UIImage *)snapshotOfHostWindow", 1)[1].split("- (UIImage *)cropImage:", 1)[0]
-        self.assertIn("UIView *overlayView = self.rootController.viewIfLoaded ?: self.rootView", snapshot)
-        self.assertIn("[overlayView removeFromSuperview]", snapshot)
-        self.assertIn("[overlaySuperview insertSubview:overlayView atIndex:safeIndex]", snapshot)
+        self.assertIn("BOOL wasOverlayHidden = self.rootView.hidden", snapshot)
+        self.assertIn("self.rootView.hidden = YES", snapshot)
+        self.assertIn("self.rootView.hidden = wasOverlayHidden", snapshot)
         self.assertIn("[CATransaction begin]", snapshot)
         self.assertIn("[CATransaction setDisableActions:YES]", snapshot)
         self.assertIn("@finally", snapshot)
 
     def test_snapshot_restores_overlay_before_transaction_commits(self):
         snapshot = self.runtime.split("- (UIImage *)snapshotOfHostWindow", 1)[1].split("- (UIImage *)cropImage:", 1)[0]
-        detach_index = snapshot.index("[overlayView removeFromSuperview]")
-        restore_index = snapshot.index("[overlaySuperview insertSubview:overlayView atIndex:safeIndex]")
+        hide_index = snapshot.index("self.rootView.hidden = YES")
+        restore_index = snapshot.index("self.rootView.hidden = wasOverlayHidden")
         commit_index = snapshot.index("[CATransaction commit]")
-        self.assertLess(detach_index, restore_index)
+        self.assertLess(hide_index, restore_index)
         self.assertLess(restore_index, commit_index)
 
     def test_capture_skips_kyo_modal_screens_and_excludes_overlay_hierarchy(self):
@@ -426,8 +426,9 @@ class LiveGameRuntimeTests(unittest.TestCase):
         snapshot = self.runtime.split("- (UIImage *)snapshotOfHostWindow", 1)[1].split("- (UIImage *)cropImage:", 1)[0]
         self.assertIn("self.rootController.presentedViewController", capture)
         self.assertIn('ocr.capture.skipped reason=kyo_menu_visible', capture)
-        self.assertIn("[overlayView removeFromSuperview]", snapshot)
-        self.assertIn("[overlaySuperview insertSubview:overlayView atIndex:safeIndex]", snapshot)
+        self.assertIn("self.rootView.hidden = YES", snapshot)
+        self.assertIn("self.rootView.hidden = wasOverlayHidden", snapshot)
+        self.assertNotIn("[self.rootView removeFromSuperview]", snapshot)
 
     def test_translation_runs_only_when_recognized_text_changes(self):
         self.assertIn("isEqualToString:strongSelf.lastRecognizedText", self.runtime)
