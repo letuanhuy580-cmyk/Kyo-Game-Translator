@@ -52,7 +52,7 @@ NSString * const KGTVisionOCRAdapterErrorDomain = @"com.kyo.gametranslator.visio
         @autoreleasepool {
         (void)retainedImage; // Keep the CGImage owner alive until Vision finishes.
         VNRecognizeTextRequest *request = [[VNRecognizeTextRequest alloc] init];
-        request.recognitionLevel = VNRequestTextRecognitionLevelAccurate;
+        request.recognitionLevel = VNRequestTextRecognitionLevelFast;
         request.usesLanguageCorrection = YES;
         if (@available(iOS 16.0, *)) {
             request.automaticallyDetectsLanguage = YES;
