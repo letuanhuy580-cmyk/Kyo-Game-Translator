@@ -472,16 +472,25 @@ class LiveGameRuntimeTests(unittest.TestCase):
         self.assertIn("KGTLiveTranslationPlacement", self.runtime)
         self.assertIn("KGTLiveTranslationAlignment", self.runtime)
 
-    def test_ocr_uses_game_only_snapshot_without_live_overlay_box_filtering(self):
-        snapshot = self.runtime.split("- (UIImage *)snapshotOfHostWindow", 1)[1].split("- (UIImage *)cropImage:", 1)[0]
-        capture = self.runtime.split("- (void)captureAndRecognize", 1)[1].split("- (void)translateChangedText:", 1)[0]
-        self.assertIn("self.rootView.hidden = YES", snapshot)
-        self.assertIn("self.rootView.hidden = wasOverlayHidden", snapshot)
-        self.assertIn("[host drawViewHierarchyInRect:host.bounds afterScreenUpdates:YES]", snapshot)
-        self.assertIn("cropImage:snapshot toHostRect:sourceRect", capture)
-        self.assertIn("recognizeTextInImage:crop", capture)
-        self.assertNotIn("shouldExcludeVisionTextBox", self.runtime)
-        self.assertNotIn("ocr.overlay.filtered", self.runtime)
+    def test_ocr_filters_only_kyo_text_and_controls_not_the_full_translation_frame(self):
+        self.assertIn("shouldExcludeVisionTextBox:item.normalizedBoundingBox fromScanHostRect:sourceRect", self.runtime)
+        self.assertIn("ocr.overlay.filtered lines=%lu", self.runtime)
+        self.assertIn("translationFrame.translationLabel", self.runtime)
+        self.assertIn("translationFrame.sourceLabel", self.runtime)
+        self.assertIn("textRectForBounds:label.bounds limitedToNumberOfLines:label.numberOfLines", self.runtime)
+        self.assertIn("captionRect", self.runtime)
+        self.assertIn("translationFrame.moveHandle", self.runtime)
+        self.assertIn("(overlapArea / detectedArea) >= 0.60", self.runtime)
+        self.assertNotIn("[self addOCRExclusionForView:self.translationFrame toRegions:excludedRegions]", self.runtime)
+
+    def test_ocr_pauses_during_frame_edits_and_after_release(self):
+        self.assertIn("activeFrameEditGestures", self.runtime)
+        self.assertIn("frameEditCooldownUntil", self.runtime)
+        self.assertIn("ocr.capture.skipped reason=frame_editing", self.runtime)
+        self.assertIn("beginFrameEditingForRegion:", self.runtime)
+        self.assertIn("endFrameEditingForRegion:", self.runtime)
+        self.assertIn("UIGestureRecognizerStateCancelled", self.runtime)
+        self.assertIn("systemUptime + 0.85", self.runtime)
 
     def test_translation_text_style_controls_preview_and_apply(self):
         self.assertIn('initWithItems:@[@"Trắng", @"Vàng", @"Lam", @"Lục", @"Hồng"]', self.menu)
