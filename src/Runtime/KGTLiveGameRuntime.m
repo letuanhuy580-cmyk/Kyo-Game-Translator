@@ -1415,63 +1415,6 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
     return result;
 }
 
-- (BOOL)isOverlayViewVisibleForOCR:(UIView *)view {
-    if (!view || !self.hostWindow || view.window != self.hostWindow) return NO;
-    UIView *cursor = view;
-    while (cursor && cursor != self.hostWindow) {
-        if (cursor.hidden || cursor.alpha <= 0.01) return NO;
-        cursor = cursor.superview;
-    }
-    return cursor == self.hostWindow;
-}
-
-- (void)addOCRExclusionForView:(UIView *)view toRegions:(NSMutableArray<NSValue *> *)regions {
-    if (![self isOverlayViewVisibleForOCR:view]) return;
-    CGRect hostRect = [view convertRect:view.bounds toView:self.hostWindow];
-    if (CGRectIsNull(hostRect) || CGRectIsEmpty(hostRect)) return;
-    [regions addObject:[NSValue valueWithCGRect:CGRectInset(hostRect, -4.0, -4.0)]];
-}
-
-- (BOOL)shouldExcludeVisionTextBox:(CGRect)visionBox fromScanHostRect:(CGRect)scanHostRect {
-    if (!self.hostWindow || CGRectIsEmpty(scanHostRect)) return NO;
-    CGRect normalized = CGRectIntersection(visionBox, CGRectMake(0, 0, 1, 1));
-    if (CGRectIsNull(normalized) || CGRectIsEmpty(normalized)) return NO;
-
-    // Vision boxes use a bottom-left origin. Convert each detected line back
-    // into the host-window coordinate space used by Kyo's overlay controls.
-    CGRect detectedHostRect = CGRectMake(
-        scanHostRect.origin.x + CGRectGetMinX(normalized) * scanHostRect.size.width,
-        scanHostRect.origin.y + (1.0 - CGRectGetMaxY(normalized)) * scanHostRect.size.height,
-        normalized.size.width * scanHostRect.size.width,
-        normalized.size.height * scanHostRect.size.height);
-
-    NSMutableArray<NSValue *> *excludedRegions = [NSMutableArray array];
-    // Keep the scan area transparent to OCR. Exclude only Kyo's caption and
-    // visible drag/resize grips, leaving game dialogue under the frame readable.
-    if ([self isOverlayViewVisibleForOCR:self.scanFrame]) {
-        CGRect captionRect = CGRectMake(7.0, 7.0,
-            MIN(148.0, MAX(86.0, self.scanFrame.bounds.size.width - 14.0)), 20.0);
-        CGRect hostCaptionRect = [self.scanFrame convertRect:captionRect toView:self.hostWindow];
-        [excludedRegions addObject:[NSValue valueWithCGRect:CGRectInset(hostCaptionRect, -5.0, -5.0)]];
-        [self addOCRExclusionForView:self.scanFrame.topLeftHandle toRegions:excludedRegions];
-        [self addOCRExclusionForView:self.scanFrame.bottomRightHandle toRegions:excludedRegions];
-        [self addOCRExclusionForView:self.scanFrame.moveHandle toRegions:excludedRegions];
-    }
-    // The translation panel contains Kyo-generated text and is never game OCR.
-    [self addOCRExclusionForView:self.translationFrame toRegions:excludedRegions];
-    [self addOCRExclusionForView:self.toolbar toRegions:excludedRegions];
-    [self addOCRExclusionForView:self.unlockBubble toRegions:excludedRegions];
-
-    CGFloat detectedArea = MAX(1.0, detectedHostRect.size.width * detectedHostRect.size.height);
-    for (NSValue *value in excludedRegions) {
-        CGRect overlap = CGRectIntersection(detectedHostRect, value.CGRectValue);
-        if (CGRectIsNull(overlap) || CGRectIsEmpty(overlap)) continue;
-        CGFloat overlapArea = CGRectGetWidth(overlap) * CGRectGetHeight(overlap);
-        if ((overlapArea / detectedArea) >= 0.18) return YES;
-    }
-    return NO;
-}
-
 - (NSString *)normalizedOCRComparisonKey:(NSString *)text {
     NSString *folded = [[text lowercaseString] stringByFoldingWithOptions:NSDiacriticInsensitiveSearch
                                                                     locale:[NSLocale localeWithLocaleIdentifier:@"en_US_POSIX"]];
@@ -1534,12 +1477,10 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
         NSMutableArray<NSString *> *lines = [NSMutableArray array];
         CGFloat confidenceTotal = 0.0;
         NSUInteger acceptedLineCount = 0;
-        NSUInteger filteredOverlayLineCount = 0;
+        // snapshotOfHostWindow already hides the complete Kyo overlay while rendering.
+        // Do not filter OCR boxes against live overlay frames here: the scan and
+        // translation frames may overlap, which would incorrectly discard game dialogue.
         for (KGTRecognizedText *item in ordered) {
-            if ([strongSelf shouldExcludeVisionTextBox:item.normalizedBoundingBox fromScanHostRect:sourceRect]) {
-                filteredOverlayLineCount += 1;
-                continue;
-            }
             if (item.confidence < 0.30) continue;
             NSString *line = [item.text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
             if (line.length < 2) continue;
@@ -1548,10 +1489,6 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
             acceptedLineCount += 1;
         }
         NSString *text = [lines componentsJoinedByString:@"\n"];
-        if (filteredOverlayLineCount > 0) {
-            [strongSelf recordDiagnostic:[NSString stringWithFormat:@"ocr.overlay.filtered lines=%lu",
-                (unsigned long)filteredOverlayLineCount]];
-        }
         if (text.length == 0) {
             strongSelf.lastOCRCandidateNormalized = @"";
             strongSelf.ocrCandidateStableCount = 0;
