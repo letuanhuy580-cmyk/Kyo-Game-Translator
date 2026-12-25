@@ -1246,33 +1246,22 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
     CGFloat scale = host.screen.scale > 0 ? host.screen.scale : UIScreen.mainScreen.scale;
     UIGraphicsBeginImageContextWithOptions(host.bounds.size, NO, scale);
 
-    UIView *overlayView = self.rootController.viewIfLoaded ?: self.rootView;
-    UIView *overlaySuperview = overlayView.superview;
-    NSUInteger overlayIndex = overlaySuperview
-        ? [overlaySuperview.subviews indexOfObjectIdenticalTo:overlayView] : NSNotFound;
-    CGRect originalOverlayFrame = overlayView.frame;
-    BOOL originalOverlayHidden = overlayView.hidden;
+    BOOL wasOverlayHidden = self.rootView.hidden;
     BOOL rendered = NO;
     UIImage *image = nil;
 
-    // Remove Kyo's whole in-window overlay from the model hierarchy while the
-    // game frame is drawn. Unlike toggling hidden inside an uncommitted layer
-    // transaction, this guarantees drawViewHierarchy cannot include Kyo's
-    // scan frame, handles, toolbar or translated text. Reinsert it before the
-    // transaction commits so no intermediate removal is presented on screen.
+    // Keep the controller view attached to its parent throughout capture.
+    // Hide only its visual contents inside one disabled-actions transaction,
+    // then restore before commit to avoid disturbing UIKit containment or
+    // presenting an intermediate hidden frame.
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
     @try {
-        if (overlaySuperview && overlayIndex != NSNotFound) [overlayView removeFromSuperview];
+        self.rootView.hidden = YES;
         rendered = [host drawViewHierarchyInRect:host.bounds afterScreenUpdates:YES];
         image = rendered ? UIGraphicsGetImageFromCurrentImageContext() : nil;
     } @finally {
-        if (overlaySuperview && overlayIndex != NSNotFound && !overlayView.superview) {
-            NSUInteger safeIndex = MIN(overlayIndex, overlaySuperview.subviews.count);
-            [overlaySuperview insertSubview:overlayView atIndex:safeIndex];
-            overlayView.frame = originalOverlayFrame;
-            overlayView.hidden = originalOverlayHidden;
-        }
+        self.rootView.hidden = wasOverlayHidden;
         [CATransaction commit];
         UIGraphicsEndImageContext();
     }
