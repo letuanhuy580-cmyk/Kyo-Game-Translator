@@ -726,9 +726,6 @@ static KGTMoveHandleView *KGTCreateMoveHandleView(void) {
 - (NSTextAlignment)textAlignmentForOption:(NSInteger)option;
 - (void)applyTranslationLayoutPlacement:(NSInteger)placement alignment:(NSInteger)alignment;
 - (void)applyTranslationTextStyleColor:(NSInteger)color fontSize:(CGFloat)fontSize effect:(NSInteger)effect;
-- (BOOL)shouldExcludeVisionTextBox:(CGRect)visionBox fromScanHostRect:(CGRect)scanHostRect;
-- (BOOL)isOverlayViewVisibleForOCR:(UIView *)view;
-- (void)addOCRExclusionForView:(UIView *)view toRegions:(NSMutableArray<NSValue *> *)regions;
 @end
 
 @implementation KGTLiveGameRuntime
