@@ -11,6 +11,19 @@
 
 static NSString * const KGTTranslationPlacementDefaultsKey = @"KGTLiveTranslationPlacement";
 static NSString * const KGTTranslationAlignmentDefaultsKey = @"KGTLiveTranslationAlignment";
+static NSString * const KGTTranslationTextColorDefaultsKey = @"KGTLiveTranslationTextColor";
+static NSString * const KGTTranslationFontSizeDefaultsKey = @"KGTLiveTranslationFontSize";
+static NSString * const KGTTranslationTextEffectDefaultsKey = @"KGTLiveTranslationTextEffect";
+
+static UIColor *KGTTranslationColorForOption(NSInteger option) {
+    switch (option) {
+        case 1: return [UIColor colorWithRed:1.0 green:0.82 blue:0.32 alpha:1.0];
+        case 2: return [UIColor colorWithRed:0.38 green:0.86 blue:1.0 alpha:1.0];
+        case 3: return [UIColor colorWithRed:0.39 green:0.95 blue:0.68 alpha:1.0];
+        case 4: return [UIColor colorWithRed:1.0 green:0.53 blue:0.72 alpha:1.0];
+        default: return UIColor.whiteColor;
+    }
+}
 
 #pragma mark - Editable region frames
 
@@ -167,9 +180,15 @@ static KGTMoveHandleView *KGTCreateMoveHandleView(void) {
 @property (nonatomic, strong) UIView *bottomRightHandle;
 @property (nonatomic, strong) KGTMoveHandleView *moveHandle;
 @property (nonatomic) BOOL showsEditingChrome;
+@property (nonatomic, copy) NSString *currentTranslationText;
+@property (nonatomic) NSInteger translationTextColorIndex;
+@property (nonatomic) CGFloat translationFontSize;
+@property (nonatomic) NSInteger translationTextEffect;
 - (void)setOCRStatus:(NSString *)status recognizedText:(NSString *)text;
 - (void)setTranslation:(NSString *)text;
 - (void)setTranslationTextAlignment:(NSTextAlignment)alignment;
+- (void)setTranslationTextStyleColor:(NSInteger)color fontSize:(CGFloat)fontSize effect:(NSInteger)effect;
+- (void)applyTranslationTextAppearance;
 - (void)setGlassLevel:(NSUInteger)level;
 @end
 
@@ -249,6 +268,11 @@ static KGTMoveHandleView *KGTCreateMoveHandleView(void) {
         [self addSubview:_bottomRightHandle];
         _moveHandle = KGTCreateMoveHandleView();
         [self addSubview:_moveHandle];
+        _currentTranslationText = @"Bản dịch sẽ xuất hiện tại đây.";
+        _translationTextColorIndex = 0;
+        _translationFontSize = 19.0;
+        _translationTextEffect = 0;
+        [self applyTranslationTextAppearance];
     }
     return self;
 }
@@ -273,11 +297,71 @@ static KGTMoveHandleView *KGTCreateMoveHandleView(void) {
 }
 
 - (void)setTranslation:(NSString *)text {
-    self.translationLabel.text = text.length > 0 ? text : @"Chưa có bản dịch.";
+    self.currentTranslationText = text.length > 0 ? [text copy] : @"Chưa có bản dịch.";
+    [self applyTranslationTextAppearance];
 }
 
 - (void)setTranslationTextAlignment:(NSTextAlignment)alignment {
     self.translationLabel.textAlignment = alignment;
+    [self applyTranslationTextAppearance];
+}
+
+- (void)setTranslationTextStyleColor:(NSInteger)color fontSize:(CGFloat)fontSize effect:(NSInteger)effect {
+    self.translationTextColorIndex = MIN(4, MAX(0, color));
+    self.translationFontSize = MIN(32.0, MAX(12.0, fontSize));
+    self.translationTextEffect = MIN(4, MAX(0, effect));
+    [self applyTranslationTextAppearance];
+}
+
+- (void)applyTranslationTextAppearance {
+    if (!self.translationLabel) return;
+    UIColor *textColor = KGTTranslationColorForOption(self.translationTextColorIndex);
+    UIFont *font = [UIFont systemFontOfSize:self.translationFontSize weight:UIFontWeightSemibold];
+    NSMutableParagraphStyle *paragraph = [[NSMutableParagraphStyle alloc] init];
+    paragraph.alignment = self.translationLabel.textAlignment;
+    paragraph.lineBreakMode = NSLineBreakByWordWrapping;
+    NSMutableDictionary<NSAttributedStringKey, id> *attributes = [@{
+        NSFontAttributeName: font,
+        NSForegroundColorAttributeName: textColor,
+        NSParagraphStyleAttributeName: paragraph
+    } mutableCopy];
+
+    CALayer *textLayer = self.translationLabel.layer;
+    textLayer.shadowOffset = CGSizeZero;
+    textLayer.shadowRadius = 0.0;
+    textLayer.shadowOpacity = 0.0;
+    textLayer.shadowColor = UIColor.clearColor.CGColor;
+    self.glassView.layer.borderWidth = 0.0;
+    self.glassView.layer.borderColor = UIColor.clearColor.CGColor;
+    switch (self.translationTextEffect) {
+        case 0:
+            textLayer.shadowColor = [UIColor colorWithWhite:0 alpha:0.95].CGColor;
+            textLayer.shadowOffset = CGSizeMake(0, 1.5);
+            textLayer.shadowRadius = 2.2;
+            textLayer.shadowOpacity = 0.9;
+            break;
+        case 1:
+            attributes[NSStrokeColorAttributeName] = UIColor.blackColor;
+            attributes[NSStrokeWidthAttributeName] = @(-2.2);
+            break;
+        case 2:
+            textLayer.shadowColor = textColor.CGColor;
+            textLayer.shadowRadius = 6.0;
+            textLayer.shadowOpacity = 0.95;
+            break;
+        case 3:
+            self.glassView.layer.borderWidth = 1.0;
+            self.glassView.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.32].CGColor;
+            textLayer.shadowColor = [UIColor colorWithWhite:0 alpha:0.75].CGColor;
+            textLayer.shadowOffset = CGSizeMake(0, 1);
+            textLayer.shadowRadius = 2.0;
+            textLayer.shadowOpacity = 0.75;
+            break;
+        default:
+            break;
+    }
+    self.translationLabel.attributedText = [[NSAttributedString alloc]
+        initWithString:self.currentTranslationText ?: @"" attributes:attributes];
 }
 
 - (void)setGlassLevel:(NSUInteger)level {
@@ -622,6 +706,9 @@ static KGTMoveHandleView *KGTCreateMoveHandleView(void) {
 @property (nonatomic) NSUInteger glassLevel;
 @property (nonatomic) NSInteger translationPlacement;
 @property (nonatomic) NSInteger translationAlignment;
+@property (nonatomic) NSInteger translationTextColor;
+@property (nonatomic) CGFloat translationFontSize;
+@property (nonatomic) NSInteger translationTextEffect;
 @property (nonatomic, copy) NSString *lastRecognizedText;
 @property (nonatomic, copy) NSString *pendingText;
 @property (nonatomic, copy) NSString *ocrStatusText;
@@ -638,6 +725,10 @@ static KGTMoveHandleView *KGTCreateMoveHandleView(void) {
 - (void)applyTranslationPlacement;
 - (NSTextAlignment)textAlignmentForOption:(NSInteger)option;
 - (void)applyTranslationLayoutPlacement:(NSInteger)placement alignment:(NSInteger)alignment;
+- (void)applyTranslationTextStyleColor:(NSInteger)color fontSize:(CGFloat)fontSize effect:(NSInteger)effect;
+- (BOOL)shouldExcludeVisionTextBox:(CGRect)visionBox fromScanHostRect:(CGRect)scanHostRect;
+- (BOOL)isOverlayViewVisibleForOCR:(UIView *)view;
+- (void)addOCRExclusionForView:(UIView *)view toRegions:(NSMutableArray<NSValue *> *)regions;
 @end
 
 @implementation KGTLiveGameRuntime
@@ -667,6 +758,12 @@ static KGTMoveHandleView *KGTCreateMoveHandleView(void) {
         NSNumber *savedAlignment = [layoutDefaults objectForKey:KGTTranslationAlignmentDefaultsKey];
         _translationPlacement = savedPlacement ? MIN(2, MAX(0, savedPlacement.integerValue)) : 2;
         _translationAlignment = savedAlignment ? MIN(2, MAX(0, savedAlignment.integerValue)) : 1;
+        NSNumber *savedTextColor = [layoutDefaults objectForKey:KGTTranslationTextColorDefaultsKey];
+        NSNumber *savedFontSize = [layoutDefaults objectForKey:KGTTranslationFontSizeDefaultsKey];
+        NSNumber *savedTextEffect = [layoutDefaults objectForKey:KGTTranslationTextEffectDefaultsKey];
+        _translationTextColor = savedTextColor ? MIN(4, MAX(0, savedTextColor.integerValue)) : 0;
+        _translationFontSize = savedFontSize ? MIN(32.0, MAX(12.0, savedFontSize.doubleValue)) : 19.0;
+        _translationTextEffect = savedTextEffect ? MIN(4, MAX(0, savedTextEffect.integerValue)) : 0;
         _diagnosticEntries = [NSMutableArray array];
         _probeEntries = [NSMutableArray array];
         _scanning = YES;
@@ -796,6 +893,9 @@ static KGTMoveHandleView *KGTCreateMoveHandleView(void) {
     [self.rootView addSubview:translation];
     self.translationFrame = translation;
     [self.translationFrame setTranslationTextAlignment:[self textAlignmentForOption:self.translationAlignment]];
+    [self.translationFrame setTranslationTextStyleColor:self.translationTextColor
+                                                fontSize:self.translationFontSize
+                                                  effect:self.translationTextEffect];
 
     [self installResizeGestureOnHandle:scan.topLeftHandle corner:1];
     [self installResizeGestureOnHandle:scan.bottomRightHandle corner:2];
@@ -930,6 +1030,28 @@ static KGTMoveHandleView *KGTCreateMoveHandleView(void) {
     if (placementChanged) [self applyTranslationPlacement];
     [self recordDiagnostic:[NSString stringWithFormat:@"translation.layout placement=%ld alignment=%ld",
         (long)self.translationPlacement, (long)self.translationAlignment]];
+}
+
+- (void)applyTranslationTextStyleColor:(NSInteger)color fontSize:(CGFloat)fontSize effect:(NSInteger)effect {
+    if (!NSThread.isMainThread) {
+        __weak typeof(self) weakSelf = self;
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [weakSelf applyTranslationTextStyleColor:color fontSize:fontSize effect:effect];
+        });
+        return;
+    }
+    self.translationTextColor = MIN(4, MAX(0, color));
+    self.translationFontSize = MIN(32.0, MAX(12.0, fontSize));
+    self.translationTextEffect = MIN(4, MAX(0, effect));
+    NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+    [defaults setInteger:self.translationTextColor forKey:KGTTranslationTextColorDefaultsKey];
+    [defaults setDouble:self.translationFontSize forKey:KGTTranslationFontSizeDefaultsKey];
+    [defaults setInteger:self.translationTextEffect forKey:KGTTranslationTextEffectDefaultsKey];
+    [self.translationFrame setTranslationTextStyleColor:self.translationTextColor
+                                                fontSize:self.translationFontSize
+                                                  effect:self.translationTextEffect];
+    [self recordDiagnostic:[NSString stringWithFormat:@"translation.style color=%ld size=%.0f effect=%ld",
+        (long)self.translationTextColor, self.translationFontSize, (long)self.translationTextEffect]];
 }
 
 - (CGRect)normalizedRectForFrame:(CGRect)frame {
@@ -1124,6 +1246,9 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
         isScanning:self.scanning];
     menu.translationPlacement = self.translationPlacement;
     menu.translationAlignment = self.translationAlignment;
+    menu.translationTextColor = self.translationTextColor;
+    menu.translationFontSize = self.translationFontSize;
+    menu.translationTextEffect = self.translationTextEffect;
 
     __weak typeof(self) weakSelf = self;
     self.menuController = menu;
@@ -1143,6 +1268,9 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
     };
     menu.translationLayoutChangedHandler = ^(NSInteger placement, NSInteger alignment) {
         [weakSelf applyTranslationLayoutPlacement:placement alignment:alignment];
+    };
+    menu.translationStyleChangedHandler = ^(NSInteger color, CGFloat fontSize, NSInteger effect) {
+        [weakSelf applyTranslationTextStyleColor:color fontSize:fontSize effect:effect];
     };
     menu.chooseModeHandler = ^{
         [weakSelf dismissCurrentMenuAndPerform:^{ [weakSelf showTranslationModePicker]; }];
@@ -1287,6 +1415,63 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
     return result;
 }
 
+- (BOOL)isOverlayViewVisibleForOCR:(UIView *)view {
+    if (!view || !self.hostWindow || view.window != self.hostWindow) return NO;
+    UIView *cursor = view;
+    while (cursor && cursor != self.hostWindow) {
+        if (cursor.hidden || cursor.alpha <= 0.01) return NO;
+        cursor = cursor.superview;
+    }
+    return cursor == self.hostWindow;
+}
+
+- (void)addOCRExclusionForView:(UIView *)view toRegions:(NSMutableArray<NSValue *> *)regions {
+    if (![self isOverlayViewVisibleForOCR:view]) return;
+    CGRect hostRect = [view convertRect:view.bounds toView:self.hostWindow];
+    if (CGRectIsNull(hostRect) || CGRectIsEmpty(hostRect)) return;
+    [regions addObject:[NSValue valueWithCGRect:CGRectInset(hostRect, -4.0, -4.0)]];
+}
+
+- (BOOL)shouldExcludeVisionTextBox:(CGRect)visionBox fromScanHostRect:(CGRect)scanHostRect {
+    if (!self.hostWindow || CGRectIsEmpty(scanHostRect)) return NO;
+    CGRect normalized = CGRectIntersection(visionBox, CGRectMake(0, 0, 1, 1));
+    if (CGRectIsNull(normalized) || CGRectIsEmpty(normalized)) return NO;
+
+    // Vision boxes use a bottom-left origin. Convert each detected line back
+    // into the host-window coordinate space used by Kyo's overlay controls.
+    CGRect detectedHostRect = CGRectMake(
+        scanHostRect.origin.x + CGRectGetMinX(normalized) * scanHostRect.size.width,
+        scanHostRect.origin.y + (1.0 - CGRectGetMaxY(normalized)) * scanHostRect.size.height,
+        normalized.size.width * scanHostRect.size.width,
+        normalized.size.height * scanHostRect.size.height);
+
+    NSMutableArray<NSValue *> *excludedRegions = [NSMutableArray array];
+    // Keep the scan area transparent to OCR. Exclude only Kyo's caption and
+    // visible drag/resize grips, leaving game dialogue under the frame readable.
+    if ([self isOverlayViewVisibleForOCR:self.scanFrame]) {
+        CGRect captionRect = CGRectMake(7.0, 7.0,
+            MIN(148.0, MAX(86.0, self.scanFrame.bounds.size.width - 14.0)), 20.0);
+        CGRect hostCaptionRect = [self.scanFrame convertRect:captionRect toView:self.hostWindow];
+        [excludedRegions addObject:[NSValue valueWithCGRect:CGRectInset(hostCaptionRect, -5.0, -5.0)]];
+        [self addOCRExclusionForView:self.scanFrame.topLeftHandle toRegions:excludedRegions];
+        [self addOCRExclusionForView:self.scanFrame.bottomRightHandle toRegions:excludedRegions];
+        [self addOCRExclusionForView:self.scanFrame.moveHandle toRegions:excludedRegions];
+    }
+    // The translation panel contains Kyo-generated text and is never game OCR.
+    [self addOCRExclusionForView:self.translationFrame toRegions:excludedRegions];
+    [self addOCRExclusionForView:self.toolbar toRegions:excludedRegions];
+    [self addOCRExclusionForView:self.unlockBubble toRegions:excludedRegions];
+
+    CGFloat detectedArea = MAX(1.0, detectedHostRect.size.width * detectedHostRect.size.height);
+    for (NSValue *value in excludedRegions) {
+        CGRect overlap = CGRectIntersection(detectedHostRect, value.CGRectValue);
+        if (CGRectIsNull(overlap) || CGRectIsEmpty(overlap)) continue;
+        CGFloat overlapArea = CGRectGetWidth(overlap) * CGRectGetHeight(overlap);
+        if ((overlapArea / detectedArea) >= 0.18) return YES;
+    }
+    return NO;
+}
+
 - (NSString *)normalizedOCRComparisonKey:(NSString *)text {
     NSString *folded = [[text lowercaseString] stringByFoldingWithOptions:NSDiacriticInsensitiveSearch
                                                                     locale:[NSLocale localeWithLocaleIdentifier:@"en_US_POSIX"]];
@@ -1349,7 +1534,12 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
         NSMutableArray<NSString *> *lines = [NSMutableArray array];
         CGFloat confidenceTotal = 0.0;
         NSUInteger acceptedLineCount = 0;
+        NSUInteger filteredOverlayLineCount = 0;
         for (KGTRecognizedText *item in ordered) {
+            if ([strongSelf shouldExcludeVisionTextBox:item.normalizedBoundingBox fromScanHostRect:sourceRect]) {
+                filteredOverlayLineCount += 1;
+                continue;
+            }
             if (item.confidence < 0.30) continue;
             NSString *line = [item.text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
             if (line.length < 2) continue;
@@ -1358,6 +1548,10 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
             acceptedLineCount += 1;
         }
         NSString *text = [lines componentsJoinedByString:@"\n"];
+        if (filteredOverlayLineCount > 0) {
+            [strongSelf recordDiagnostic:[NSString stringWithFormat:@"ocr.overlay.filtered lines=%lu",
+                (unsigned long)filteredOverlayLineCount]];
+        }
         if (text.length == 0) {
             strongSelf.lastOCRCandidateNormalized = @"";
             strongSelf.ocrCandidateStableCount = 0;
