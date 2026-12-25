@@ -13,6 +13,9 @@ NS_ASSUME_NONNULL_BEGIN
 @property (nonatomic, copy) NSString *translationModeText;
 @property (nonatomic) NSInteger translationPlacement; // 0 top-left, 1 top-right, 2 center
 @property (nonatomic) NSInteger translationAlignment; // 0 left, 1 center, 2 right
+@property (nonatomic) NSInteger translationTextColor; // 0 white, 1 yellow, 2 cyan, 3 green, 4 pink
+@property (nonatomic) CGFloat translationFontSize; // 12...32 points
+@property (nonatomic) NSInteger translationTextEffect; // 0 shadow, 1 outline, 2 glow, 3 glass, 4 none
 
 @property (nonatomic, copy, nullable) dispatch_block_t openAPIHandler;
 @property (nonatomic, copy, nullable) dispatch_block_t openAIContextHandler;
@@ -22,6 +25,7 @@ NS_ASSUME_NONNULL_BEGIN
 @property (nonatomic, copy, nullable) dispatch_block_t chooseModeHandler;
 @property (nonatomic, copy, nullable) NSString * _Nullable (^diagnosticsTextHandler)(void);
 @property (nonatomic, copy, nullable) void (^translationLayoutChangedHandler)(NSInteger placement, NSInteger alignment);
+@property (nonatomic, copy, nullable) void (^translationStyleChangedHandler)(NSInteger color, CGFloat fontSize, NSInteger effect);
 
 - (void)updateLiveStateWithScanState:(NSString *)scanState
                               ocrStatus:(NSString *)ocrStatus
