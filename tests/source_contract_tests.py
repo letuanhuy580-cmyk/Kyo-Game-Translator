@@ -472,6 +472,25 @@ class LiveGameRuntimeTests(unittest.TestCase):
         self.assertIn("KGTLiveTranslationPlacement", self.runtime)
         self.assertIn("KGTLiveTranslationAlignment", self.runtime)
 
+    def test_ocr_filters_kyo_overlay_labels_by_vision_bounding_box(self):
+        self.assertIn("shouldExcludeVisionTextBox:item.normalizedBoundingBox fromScanHostRect:sourceRect", self.runtime)
+        self.assertIn("ocr.overlay.filtered lines=%lu", self.runtime)
+        self.assertIn("captionRect", self.runtime)
+        self.assertIn("convertRect:captionRect toView:self.hostWindow", self.runtime)
+        self.assertIn("self.translationFrame toRegions:excludedRegions", self.runtime)
+        self.assertIn("Vision boxes use a bottom-left origin", self.runtime)
+
+    def test_translation_text_style_controls_preview_and_apply(self):
+        self.assertIn('initWithItems:@[@"Trắng", @"Vàng", @"Lam", @"Lục", @"Hồng"]', self.menu)
+        self.assertIn("translationFontSizeSlider", self.menu)
+        self.assertIn('initWithItems:@[@"Bóng", @"Viền", @"Glow", @"Kính", @"Tắt"]', self.menu)
+        self.assertIn("updateTranslationPreviewAppearance", self.menu)
+        self.assertIn("translationStyleChangedHandler", self.menu)
+        self.assertIn("setTranslationTextStyleColor:", self.runtime)
+        self.assertIn("KGTTranslationTextColorDefaultsKey", self.runtime)
+        self.assertIn("KGTTranslationFontSizeDefaultsKey", self.runtime)
+        self.assertIn("KGTTranslationTextEffectDefaultsKey", self.runtime)
+
     def test_overlay_root_controller_follows_host_orientation(self):
         self.assertIn('KGTOverlayRootViewController', self.runtime)
         self.assertIn('hostController.supportedInterfaceOrientations', self.runtime)
