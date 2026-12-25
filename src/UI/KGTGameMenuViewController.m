@@ -15,8 +15,14 @@
 @property (nonatomic, strong) UIView *translationPreviewCanvas;
 @property (nonatomic, strong) UIView *translationPreviewBubble;
 @property (nonatomic, strong) UILabel *translationPreviewLabel;
+@property (nonatomic, strong) UISegmentedControl *translationColorControl;
+@property (nonatomic, strong) UISlider *translationFontSizeSlider;
+@property (nonatomic, strong) UILabel *translationFontSizeValueLabel;
+@property (nonatomic, strong) UISegmentedControl *translationEffectControl;
 - (UIView *)translationLayoutCard;
 - (void)updateTranslationPreviewLayout;
+- (void)updateTranslationPreviewAppearance;
+- (void)notifyTranslationStyleChanged;
 @end
 
 @implementation KGTGameMenuViewController
@@ -38,6 +44,9 @@
         _translationModeText = [translationMode copy] ?: @"Dịch nhanh";
         _translationPlacement = 2;
         _translationAlignment = 1;
+        _translationTextColor = 0;
+        _translationFontSize = 19.0;
+        _translationTextEffect = 0;
         _isScanning = isScanning;
     }
     return self;
@@ -191,6 +200,40 @@
     [self.translationAlignmentControl addTarget:self action:@selector(translationAlignmentChanged:)
                                 forControlEvents:UIControlEventValueChanged];
 
+    UILabel *appearanceTitle = [self labelWithText:@"KIỂU CHỮ BẢN DỊCH" size:11 weight:UIFontWeightBold
+                                               color:[UIColor colorWithRed:0.48 green:0.9 blue:0.7 alpha:1]];
+    UILabel *colorTitle = [self labelWithText:@"Màu chữ" size:13 weight:UIFontWeightSemibold color:UIColor.whiteColor];
+    self.translationColorControl = [[UISegmentedControl alloc]
+        initWithItems:@[@"Trắng", @"Vàng", @"Lam", @"Lục", @"Hồng"]];
+    self.translationColorControl.selectedSegmentIndex = MIN(4, MAX(0, self.translationTextColor));
+    self.translationColorControl.selectedSegmentTintColor = [UIColor colorWithRed:0.12 green:0.52 blue:0.42 alpha:1];
+    [self.translationColorControl addTarget:self action:@selector(translationColorChanged:)
+                           forControlEvents:UIControlEventValueChanged];
+
+    UILabel *fontSizeTitle = [self labelWithText:@"Kích cỡ chữ" size:13 weight:UIFontWeightSemibold color:UIColor.whiteColor];
+    self.translationFontSizeValueLabel = [self labelWithText:@"19 pt" size:12 weight:UIFontWeightMedium
+                                                        color:[UIColor colorWithWhite:1 alpha:0.72]];
+    self.translationFontSizeValueLabel.textAlignment = NSTextAlignmentRight;
+    UIStackView *fontSizeHeader = [[UIStackView alloc] initWithArrangedSubviews:@[fontSizeTitle, self.translationFontSizeValueLabel]];
+    fontSizeHeader.axis = UILayoutConstraintAxisHorizontal;
+    fontSizeHeader.alignment = UIStackViewAlignmentCenter;
+    fontSizeHeader.distribution = UIStackViewDistributionFill;
+    self.translationFontSizeSlider = [[UISlider alloc] initWithFrame:CGRectZero];
+    self.translationFontSizeSlider.minimumValue = 12.0;
+    self.translationFontSizeSlider.maximumValue = 32.0;
+    self.translationFontSizeSlider.value = MIN(32.0, MAX(12.0, self.translationFontSize));
+    self.translationFontSizeSlider.continuous = NO;
+    [self.translationFontSizeSlider addTarget:self action:@selector(translationFontSizeChanged:)
+                              forControlEvents:UIControlEventValueChanged];
+
+    UILabel *effectTitle = [self labelWithText:@"Hiệu ứng chữ" size:13 weight:UIFontWeightSemibold color:UIColor.whiteColor];
+    self.translationEffectControl = [[UISegmentedControl alloc]
+        initWithItems:@[@"Bóng", @"Viền", @"Glow", @"Kính", @"Tắt"]];
+    self.translationEffectControl.selectedSegmentIndex = MIN(4, MAX(0, self.translationTextEffect));
+    self.translationEffectControl.selectedSegmentTintColor = [UIColor colorWithRed:0.12 green:0.52 blue:0.42 alpha:1];
+    [self.translationEffectControl addTarget:self action:@selector(translationEffectChanged:)
+                             forControlEvents:UIControlEventValueChanged];
+
     UILabel *previewTitle = [self labelWithText:@"XEM TRƯỚC TRÊN MÀN HÌNH GAME" size:10 weight:UIFontWeightBold
                                             color:[UIColor colorWithWhite:1 alpha:0.62]];
     self.translationPreviewCanvas = [[UIView alloc] initWithFrame:CGRectZero];
@@ -201,26 +244,37 @@
     self.translationPreviewCanvas.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.13].CGColor;
     self.translationPreviewCanvas.clipsToBounds = YES;
 
-    self.translationPreviewBubble = [[UIView alloc] initWithFrame:CGRectZero];
-    self.translationPreviewBubble.backgroundColor = [UIColor colorWithRed:0.08 green:0.28 blue:0.31 alpha:0.96];
-    self.translationPreviewBubble.layer.cornerRadius = 8.0;
-    self.translationPreviewBubble.layer.borderWidth = 1.0;
-    self.translationPreviewBubble.layer.borderColor = [UIColor colorWithRed:0.42 green:1.0 blue:0.72 alpha:0.45].CGColor;
-    [self.translationPreviewCanvas addSubview:self.translationPreviewBubble];
+    UIVisualEffectView *previewGlass = [[UIVisualEffectView alloc] initWithEffect:nil];
+    previewGlass.backgroundColor = [UIColor colorWithRed:0.08 green:0.28 blue:0.31 alpha:0.96];
+    previewGlass.layer.cornerRadius = 8.0;
+    previewGlass.layer.borderWidth = 1.0;
+    previewGlass.layer.borderColor = [UIColor colorWithRed:0.42 green:1.0 blue:0.72 alpha:0.45].CGColor;
+    previewGlass.clipsToBounds = YES;
+    self.translationPreviewBubble = previewGlass;
+    [self.translationPreviewCanvas addSubview:previewGlass];
 
     self.translationPreviewLabel = [[UILabel alloc] initWithFrame:CGRectZero];
     self.translationPreviewLabel.text = @"Bản dịch mẫu sẽ hiển thị tại đây.";
     self.translationPreviewLabel.textColor = UIColor.whiteColor;
-    self.translationPreviewLabel.font = [UIFont systemFontOfSize:11 weight:UIFontWeightSemibold];
+    self.translationPreviewLabel.font = [UIFont systemFontOfSize:19 weight:UIFontWeightSemibold];
     self.translationPreviewLabel.numberOfLines = 2;
+    self.translationPreviewLabel.adjustsFontSizeToFitWidth = YES;
+    self.translationPreviewLabel.minimumScaleFactor = 0.55;
     self.translationPreviewLabel.lineBreakMode = NSLineBreakByWordWrapping;
-    [self.translationPreviewBubble addSubview:self.translationPreviewLabel];
+    [previewGlass.contentView addSubview:self.translationPreviewLabel];
 
     [stack addArrangedSubview:title];
     [stack addArrangedSubview:placementTitle];
     [stack addArrangedSubview:self.translationPlacementControl];
     [stack addArrangedSubview:alignmentTitle];
     [stack addArrangedSubview:self.translationAlignmentControl];
+    [stack addArrangedSubview:appearanceTitle];
+    [stack addArrangedSubview:colorTitle];
+    [stack addArrangedSubview:self.translationColorControl];
+    [stack addArrangedSubview:fontSizeHeader];
+    [stack addArrangedSubview:self.translationFontSizeSlider];
+    [stack addArrangedSubview:effectTitle];
+    [stack addArrangedSubview:self.translationEffectControl];
     [stack addArrangedSubview:previewTitle];
     [stack addArrangedSubview:self.translationPreviewCanvas];
     [NSLayoutConstraint activateConstraints:@[
@@ -255,6 +309,106 @@
     NSInteger alignment = self.translationAlignmentControl.selectedSegmentIndex;
     self.translationPreviewLabel.textAlignment = alignment == 0 ? NSTextAlignmentLeft
         : (alignment == 2 ? NSTextAlignmentRight : NSTextAlignmentCenter);
+    [self updateTranslationPreviewAppearance];
+}
+
+- (UIColor *)translationColorForOption:(NSInteger)option {
+    switch (option) {
+        case 1: return [UIColor colorWithRed:1.0 green:0.82 blue:0.32 alpha:1.0];
+        case 2: return [UIColor colorWithRed:0.38 green:0.86 blue:1.0 alpha:1.0];
+        case 3: return [UIColor colorWithRed:0.39 green:0.95 blue:0.68 alpha:1.0];
+        case 4: return [UIColor colorWithRed:1.0 green:0.53 blue:0.72 alpha:1.0];
+        default: return UIColor.whiteColor;
+    }
+}
+
+- (void)updateTranslationPreviewAppearance {
+    if (!self.translationPreviewBubble || !self.translationPreviewLabel) return;
+    NSInteger colorIndex = self.translationColorControl.selectedSegmentIndex;
+    NSInteger effect = self.translationEffectControl.selectedSegmentIndex;
+    CGFloat size = self.translationFontSizeSlider.value > 0
+        ? self.translationFontSizeSlider.value : self.translationFontSize;
+    UIColor *color = [self translationColorForOption:colorIndex];
+    UIFont *font = [UIFont systemFontOfSize:MIN(32.0, MAX(12.0, size)) weight:UIFontWeightSemibold];
+    NSMutableParagraphStyle *paragraph = [[NSMutableParagraphStyle alloc] init];
+    paragraph.alignment = self.translationPreviewLabel.textAlignment;
+    paragraph.lineBreakMode = NSLineBreakByWordWrapping;
+    NSMutableDictionary<NSAttributedStringKey, id> *attributes = [@{
+        NSFontAttributeName: font,
+        NSForegroundColorAttributeName: color,
+        NSParagraphStyleAttributeName: paragraph
+    } mutableCopy];
+
+    CALayer *textLayer = self.translationPreviewLabel.layer;
+    textLayer.shadowOffset = CGSizeZero;
+    textLayer.shadowRadius = 0.0;
+    textLayer.shadowOpacity = 0.0;
+    textLayer.shadowColor = UIColor.clearColor.CGColor;
+    UIVisualEffectView *glass = (UIVisualEffectView *)self.translationPreviewBubble;
+    glass.effect = nil;
+    glass.backgroundColor = [UIColor colorWithRed:0.08 green:0.28 blue:0.31 alpha:0.96];
+    glass.layer.borderWidth = 1.0;
+    glass.layer.borderColor = [UIColor colorWithRed:0.42 green:1.0 blue:0.72 alpha:0.45].CGColor;
+
+    switch (effect) {
+        case 0:
+            textLayer.shadowColor = [UIColor colorWithWhite:0 alpha:0.95].CGColor;
+            textLayer.shadowOffset = CGSizeMake(0, 1.5);
+            textLayer.shadowRadius = 2.2;
+            textLayer.shadowOpacity = 0.9;
+            break;
+        case 1:
+            attributes[NSStrokeColorAttributeName] = UIColor.blackColor;
+            attributes[NSStrokeWidthAttributeName] = @(-2.2);
+            break;
+        case 2:
+            textLayer.shadowColor = color.CGColor;
+            textLayer.shadowRadius = 6.0;
+            textLayer.shadowOpacity = 0.95;
+            break;
+        case 3:
+            glass.effect = [UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemMaterialDark];
+            glass.backgroundColor = [UIColor colorWithWhite:1 alpha:0.08];
+            glass.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.34].CGColor;
+            textLayer.shadowColor = [UIColor colorWithWhite:0 alpha:0.75].CGColor;
+            textLayer.shadowOffset = CGSizeMake(0, 1);
+            textLayer.shadowRadius = 2.0;
+            textLayer.shadowOpacity = 0.75;
+            break;
+        default:
+            break;
+    }
+
+    self.translationFontSizeValueLabel.text = [NSString stringWithFormat:@"%.0f pt", size];
+    self.translationPreviewLabel.attributedText = [[NSAttributedString alloc]
+        initWithString:self.translationPreviewLabel.text ?: @"" attributes:attributes];
+}
+
+- (void)notifyTranslationStyleChanged {
+    self.translationTextColor = self.translationColorControl.selectedSegmentIndex;
+    self.translationFontSize = self.translationFontSizeSlider.value;
+    self.translationTextEffect = self.translationEffectControl.selectedSegmentIndex;
+    [self updateTranslationPreviewAppearance];
+    if (self.translationStyleChangedHandler) {
+        self.translationStyleChangedHandler(self.translationTextColor,
+            self.translationFontSize, self.translationTextEffect);
+    }
+}
+
+- (void)translationColorChanged:(UISegmentedControl *)control {
+    self.translationTextColor = control.selectedSegmentIndex;
+    [self notifyTranslationStyleChanged];
+}
+
+- (void)translationFontSizeChanged:(UISlider *)slider {
+    self.translationFontSize = slider.value;
+    self.translationFontSizeValueLabel.text = [NSString stringWithFormat:@"%.0f pt", slider.value];
+    [self notifyTranslationStyleChanged];
+}
+
+- (void)translationEffectChanged:(UISegmentedControl *)control {
+    self.translationTextEffect = control.selectedSegmentIndex;
+    [self notifyTranslationStyleChanged];
 }
 
 - (void)translationPlacementChanged:(UISegmentedControl *)control {
