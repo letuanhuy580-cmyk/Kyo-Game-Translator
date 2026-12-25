@@ -703,6 +703,8 @@ static KGTMoveHandleView *KGTCreateMoveHandleView(void) {
 @property (nonatomic) BOOL scanning;
 @property (nonatomic) BOOL ocrInFlight;
 @property (nonatomic) BOOL translationInFlight;
+@property (nonatomic) NSUInteger activeFrameEditGestures;
+@property (nonatomic) NSTimeInterval frameEditCooldownUntil;
 @property (nonatomic) NSUInteger glassLevel;
 @property (nonatomic) NSInteger translationPlacement;
 @property (nonatomic) NSInteger translationAlignment;
@@ -1076,9 +1078,42 @@ static KGTMoveHandleView *KGTCreateMoveHandleView(void) {
     [handle addGestureRecognizer:pan];
 }
 
+- (void)beginFrameEditingForRegion:(NSString *)region {
+    self.activeFrameEditGestures += 1;
+    self.frameEditCooldownUntil = 0.0;
+    self.lastOCRCandidateNormalized = @"";
+    self.ocrCandidateStableCount = 0;
+    [self recordDiagnostic:[NSString stringWithFormat:@"frame.edit.begin region=%@", region]];
+}
+
+- (void)endFrameEditingForRegion:(NSString *)region {
+    if (self.activeFrameEditGestures > 0) self.activeFrameEditGestures -= 1;
+    self.lastOCRCandidateNormalized = @"";
+    self.ocrCandidateStableCount = 0;
+    if (self.activeFrameEditGestures == 0) {
+        // Let the final layout settle before asking Vision to sample it again.
+        self.frameEditCooldownUntil = NSProcessInfo.processInfo.systemUptime + 0.85;
+    }
+    [self recordDiagnostic:[NSString stringWithFormat:@"frame.edit.end region=%@", region]];
+}
+
 - (void)handleCornerResize:(UIPanGestureRecognizer *)gesture {
     if (self.locked || !gesture.view.superview) return;
     UIView *frameView = gesture.view.superview;
+    if (frameView != self.scanFrame && frameView != self.translationFrame) return;
+    NSString *region = frameView == self.scanFrame ? @"scan" : @"translation";
+    if (gesture.state == UIGestureRecognizerStateBegan) {
+        [self beginFrameEditingForRegion:region];
+        [self recordDiagnostic:[NSString stringWithFormat:@"frame.resize.begin region=%@", region]];
+        return;
+    }
+    if (gesture.state == UIGestureRecognizerStateEnded ||
+        gesture.state == UIGestureRecognizerStateCancelled ||
+        gesture.state == UIGestureRecognizerStateFailed) {
+        [self endFrameEditingForRegion:region];
+        return;
+    }
+    if (gesture.state != UIGestureRecognizerStateChanged) return;
     CGPoint delta = [gesture translationInView:self.rootView];
     CGRect frame = frameView.frame;
     CGFloat minWidth = 88.0;
@@ -1124,9 +1159,16 @@ static KGTMoveHandleView *KGTCreateMoveHandleView(void) {
     UIView *frameView = gesture.view.superview;
     if (frameView != self.scanFrame && frameView != self.translationFrame) return;
 
+    NSString *region = frameView == self.scanFrame ? @"scan" : @"translation";
     if (gesture.state == UIGestureRecognizerStateBegan) {
-        [self recordDiagnostic:frameView == self.scanFrame
-            ? @"frame.move.begin region=scan" : @"frame.move.begin region=translation"];
+        [self beginFrameEditingForRegion:region];
+        [self recordDiagnostic:[NSString stringWithFormat:@"frame.move.begin region=%@", region]];
+        return;
+    }
+    if (gesture.state == UIGestureRecognizerStateEnded ||
+        gesture.state == UIGestureRecognizerStateCancelled ||
+        gesture.state == UIGestureRecognizerStateFailed) {
+        [self endFrameEditingForRegion:region];
         return;
     }
     if (gesture.state != UIGestureRecognizerStateChanged) return;
@@ -1207,7 +1249,7 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
 - (void)resetRegionFrames {
     self.scanNormalizedRect = CGRectMake(0.12, 0.28, 0.76, 0.18);
     self.translationNormalizedRect = self.scanNormalizedRect;
-    [self updateFrameLayout];
+    [self applyTranslationPlacement];
 }
 
 - (void)dismissCurrentMenuAndPerform:(dispatch_block_t)action {
@@ -1412,6 +1454,79 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
     return result;
 }
 
+- (BOOL)isOverlayViewVisibleForOCR:(UIView *)view {
+    if (!view || !self.hostWindow || view.window != self.hostWindow) return NO;
+    UIView *cursor = view;
+    while (cursor && cursor != self.hostWindow) {
+        if (cursor.hidden || cursor.alpha <= 0.01) return NO;
+        cursor = cursor.superview;
+    }
+    return cursor == self.hostWindow;
+}
+
+- (void)addOCRExclusionForView:(UIView *)view toRegions:(NSMutableArray<NSValue *> *)regions {
+    if (![self isOverlayViewVisibleForOCR:view]) return;
+    CGRect hostRect = [view convertRect:view.bounds toView:self.hostWindow];
+    if (CGRectIsNull(hostRect) || CGRectIsEmpty(hostRect)) return;
+    [regions addObject:[NSValue valueWithCGRect:CGRectInset(hostRect, -4.0, -4.0)]];
+}
+
+- (void)addOCRExclusionForLabelText:(UILabel *)label toRegions:(NSMutableArray<NSValue *> *)regions {
+    if (![self isOverlayViewVisibleForOCR:label]) return;
+    CGRect textRect = [label textRectForBounds:label.bounds limitedToNumberOfLines:label.numberOfLines];
+    if (CGRectIsNull(textRect) || CGRectIsEmpty(textRect)) return;
+    CGRect hostRect = [label convertRect:CGRectInset(textRect, -6.0, -4.0) toView:self.hostWindow];
+    if (!CGRectIsNull(hostRect) && !CGRectIsEmpty(hostRect)) {
+        [regions addObject:[NSValue valueWithCGRect:hostRect]];
+    }
+}
+
+- (BOOL)shouldExcludeVisionTextBox:(CGRect)visionBox fromScanHostRect:(CGRect)scanHostRect {
+    if (!self.hostWindow || CGRectIsEmpty(scanHostRect)) return NO;
+    CGRect normalized = CGRectIntersection(visionBox, CGRectMake(0, 0, 1, 1));
+    if (CGRectIsNull(normalized) || CGRectIsEmpty(normalized)) return NO;
+
+    // Vision uses a bottom-left origin; overlay geometry is in host-window coordinates.
+    CGRect detectedHostRect = CGRectMake(
+        scanHostRect.origin.x + CGRectGetMinX(normalized) * scanHostRect.size.width,
+        scanHostRect.origin.y + (1.0 - CGRectGetMaxY(normalized)) * scanHostRect.size.height,
+        normalized.size.width * scanHostRect.size.width,
+        normalized.size.height * scanHostRect.size.height);
+
+    NSMutableArray<NSValue *> *excludedRegions = [NSMutableArray array];
+
+    // Exclude only Kyo's scan caption and editing handles, not the scan rectangle.
+    if ([self isOverlayViewVisibleForOCR:self.scanFrame]) {
+        CGRect captionRect = CGRectMake(7.0, 7.0,
+            MIN(148.0, MAX(86.0, self.scanFrame.bounds.size.width - 14.0)), 20.0);
+        CGRect hostCaptionRect = [self.scanFrame convertRect:captionRect toView:self.hostWindow];
+        [excludedRegions addObject:[NSValue valueWithCGRect:CGRectInset(hostCaptionRect, -5.0, -5.0)]];
+        [self addOCRExclusionForView:self.scanFrame.topLeftHandle toRegions:excludedRegions];
+        [self addOCRExclusionForView:self.scanFrame.bottomRightHandle toRegions:excludedRegions];
+        [self addOCRExclusionForView:self.scanFrame.moveHandle toRegions:excludedRegions];
+    }
+
+    // Critical: filter the actual glyph area of Kyo's labels only. The glass panel
+    // itself is deliberately NOT excluded because it can overlap legitimate game text.
+    [self addOCRExclusionForLabelText:self.translationFrame.translationLabel toRegions:excludedRegions];
+    [self addOCRExclusionForLabelText:self.translationFrame.sourceLabel toRegions:excludedRegions];
+    [self addOCRExclusionForView:self.translationFrame.topLeftHandle toRegions:excludedRegions];
+    [self addOCRExclusionForView:self.translationFrame.bottomRightHandle toRegions:excludedRegions];
+    [self addOCRExclusionForView:self.translationFrame.moveHandle toRegions:excludedRegions];
+    [self addOCRExclusionForView:self.toolbar toRegions:excludedRegions];
+    [self addOCRExclusionForView:self.unlockBubble toRegions:excludedRegions];
+
+    CGFloat detectedArea = MAX(1.0, detectedHostRect.size.width * detectedHostRect.size.height);
+    for (NSValue *value in excludedRegions) {
+        CGRect overlap = CGRectIntersection(detectedHostRect, value.CGRectValue);
+        if (CGRectIsNull(overlap) || CGRectIsEmpty(overlap)) continue;
+        CGFloat overlapArea = CGRectGetWidth(overlap) * CGRectGetHeight(overlap);
+        // Require most of the detected line to be inside a Kyo-only text/control region.
+        if ((overlapArea / detectedArea) >= 0.60) return YES;
+    }
+    return NO;
+}
+
 - (NSString *)normalizedOCRComparisonKey:(NSString *)text {
     NSString *folded = [[text lowercaseString] stringByFoldingWithOptions:NSDiacriticInsensitiveSearch
                                                                     locale:[NSLocale localeWithLocaleIdentifier:@"en_US_POSIX"]];
@@ -1423,6 +1538,11 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
 - (void)captureAndRecognize {
     if (!self.scanning || self.ocrInFlight || !self.hostWindow ||
         UIApplication.sharedApplication.applicationState != UIApplicationStateActive) return;
+    if (self.activeFrameEditGestures > 0 ||
+        NSProcessInfo.processInfo.systemUptime < self.frameEditCooldownUntil) {
+        [self recordDiagnostic:@"ocr.capture.skipped reason=frame_editing"];
+        return;
+    }
     // The menu/API sheets belong to Kyo, not to the game scene. Do not OCR
     // while one is presented; normal game capture resumes after it is closed.
     if (self.rootController.presentedViewController) {
@@ -1474,16 +1594,22 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
         NSMutableArray<NSString *> *lines = [NSMutableArray array];
         CGFloat confidenceTotal = 0.0;
         NSUInteger acceptedLineCount = 0;
-        // snapshotOfHostWindow already hides the complete Kyo overlay while rendering.
-        // Do not filter OCR boxes against live overlay frames here: the scan and
-        // translation frames may overlap, which would incorrectly discard game dialogue.
+        NSUInteger filteredOverlayLineCount = 0;
         for (KGTRecognizedText *item in ordered) {
+            if ([strongSelf shouldExcludeVisionTextBox:item.normalizedBoundingBox fromScanHostRect:sourceRect]) {
+                filteredOverlayLineCount += 1;
+                continue;
+            }
             if (item.confidence < 0.30) continue;
             NSString *line = [item.text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
             if (line.length < 2) continue;
             [lines addObject:line];
             confidenceTotal += item.confidence;
             acceptedLineCount += 1;
+        }
+        if (filteredOverlayLineCount > 0) {
+            [strongSelf recordDiagnostic:[NSString stringWithFormat:@"ocr.overlay.filtered lines=%lu",
+                (unsigned long)filteredOverlayLineCount]];
         }
         NSString *text = [lines componentsJoinedByString:@"\n"];
         if (text.length == 0) {
